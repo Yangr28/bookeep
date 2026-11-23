@@ -71,6 +71,7 @@ const TransactionCardComponent = ({ transaction, onDelete, onEdit, onPress, disa
   };
 
   const category = useStore((state) => state.getCategoryById(transaction.categoryId));
+  const account = useStore((state) => state.getAccountById(transaction.accountId));
   const allTransactions = useStore((state) => state.transactions);
   const IconComponent = getIcon(category?.icon || 'Circle');
   const isIncome = transaction.type === 'income';
@@ -143,9 +144,22 @@ const TransactionCardComponent = ({ transaction, onDelete, onEdit, onPress, disa
             <IconComponent size={20} style={{ color: category?.color || 'var(--ink-2)' }} />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between">
-              <p className="font-medium truncate" style={{ color: 'var(--ink)' }}>{category?.name || t('common.unclassified')}</p>
-              <span className="font-semibold amount-num flex-shrink-0 ml-2 truncate" style={{ color: amountColor }}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <p className="font-medium truncate" style={{ color: 'var(--ink)' }}>{category?.name || t('common.unclassified')}</p>
+                {/* 收支账户：小胶囊标注该笔记录从哪个账户进出 */}
+                {account && (
+                  <span
+                    className="flex items-center gap-1 flex-shrink-0 max-w-[7.5rem] pl-1.5 pr-2 py-0.5 rounded-full text-[11px]"
+                    style={{ background: 'var(--paper)', color: 'var(--ink-2)', border: '1px solid var(--line)' }}
+                    title={account.name}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: account.color }} />
+                    <span className="truncate">{account.name}</span>
+                  </span>
+                )}
+              </div>
+              <span className="font-semibold amount-num flex-shrink-0 ml-1 truncate" style={{ color: amountColor }}>
                 {isIncome ? '+' : '-'}
                 {formatCurrencyShort(hasRefund ? Math.max(0, transaction.amount - refundTotal) : transaction.amount)}
                 {hasRefund && (

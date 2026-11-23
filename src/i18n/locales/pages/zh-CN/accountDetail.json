@@ -29,6 +29,9 @@
   "startDate": "开始日期",
   "endDate": "结束日期",
   "transactions": "交易记录",
+  "layoutSingle": "单列",
+  "layoutDual": "双列",
+  "layoutToggleAria": "切换单列或双列显示",
   "unknownAccount": "未知账户",
   "transfer": "转账",
   "emptyRecords": "该账户暂无交易记录"

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from '../store/useStore';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { formatCurrencyShort, formatDateTime } from '../utils/format';
-import { ArrowLeft, Wallet, TrendingUp, TrendingDown, ArrowRightLeft, Trash2, Calendar, Scale, AlertTriangle, CheckCircle2, Wrench } from 'lucide-react';
+import { ArrowLeft, Wallet, TrendingUp, TrendingDown, ArrowRightLeft, Trash2, Calendar, Scale, AlertTriangle, CheckCircle2, Wrench, LayoutGrid, List } from 'lucide-react';
 import { Account, Transfer, Transaction } from '../types';
 
 interface AccountDetailProps {
@@ -21,6 +21,24 @@ export const AccountDetail = ({ onBack, accountId, onEditTransaction }: AccountD
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showPicker, setShowPicker] = useState<'start' | 'end' | null>(null);
+  // 明细排版：默认单列（信息更完整），可切到收入/支出双列对照；选择持久化
+  const [layout, setLayout] = useState<'single' | 'dual'>(() => {
+    try {
+      return localStorage.getItem('bookeep.accountDetailLayout') === 'dual' ? 'dual' : 'single';
+    } catch {
+      return 'single';
+    }
+  });
+
+  const toggleLayout = () => {
+    const next = layout === 'dual' ? 'single' : 'dual';
+    setLayout(next);
+    try {
+      localStorage.setItem('bookeep.accountDetailLayout', next);
+    } catch {
+      // 隐私模式等场景不可写，忽略即可
+    }
+  };
 
   const getAccount = useStore((state) => state.getAccountById);
   const getTransactions = useStore((state) => state.getTransactionsByAccount);
@@ -133,6 +151,87 @@ export const AccountDetail = ({ onBack, accountId, onEditTransaction }: AccountD
   const accountTypeLabel = t('accountDetail.accountTypeLabel', {
     type: t(`accountDetail.type.${currentAccount.type}`),
   });
+
+  /** 单条明细卡片：备注与日期分行展示，避免有备注时看不到时间 */
+  const renderRecordCard = (record: CombinedRecord) => {
+    const isIn = record.direction === 'in';
+    const amountColor = isIn ? 'var(--primary)' : 'var(--expense)';
+
+    if (record.type === 'transaction' && record.transaction) {
+      const tx = record.transaction;
+      const category = useStore.getState().getCategoryById(tx.categoryId);
+      return (
+        <div
+          key={record.id}
+          role="button"
+          tabIndex={0}
+          onClick={onEditTransaction ? () => onEditTransaction(tx) : undefined}
+          className="card p-2.5 active:brightness-95 transition-[filter]"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+              style={{ backgroundColor: category?.color || 'var(--ink-2)' }}
+            />
+            <span className="text-xs truncate min-w-0" style={{ color: 'var(--ink-2)' }}>
+              {category?.name || t('common.unclassified')}
+            </span>
+          </div>
+          <p className="text-sm font-bold amount-num mt-1 truncate" style={{ color: amountColor }}>
+            {isIn ? '+' : '-'}{formatCurrencyShort(record.amount)}
+          </p>
+          {tx.note && (
+            <p className="text-[10px] truncate mt-0.5" style={{ color: 'var(--ink-2)' }}>
+              {tx.note}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-1 mt-0.5">
+            <p className="text-[10px] amount-num truncate min-w-0" style={{ color: 'var(--ink-3)' }}>
+              {formatDateTime(record.createdAt)}
+            </p>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                deleteTransaction(record.id);
+              }}
+              className="flex-shrink-0 p-0.5"
+              aria-label={t('common.delete')}
+            >
+              <Trash2 size={12} style={{ color: 'var(--expense)' }} />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div key={record.id} className="card p-2.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <ArrowRightLeft size={12} className="flex-shrink-0" style={{ color: 'var(--ink-2)' }} />
+          <span className="text-xs truncate min-w-0" style={{ color: 'var(--ink-2)' }}>
+            {isIn ? t('accountDetail.transferIn') : t('accountDetail.transferOut')}
+            {' · '}
+            {record.relatedAccount?.name || t('accountDetail.unknownAccount')}
+          </span>
+        </div>
+        <p className="text-sm font-bold amount-num mt-1 truncate" style={{ color: amountColor }}>
+          {isIn ? '+' : '-'}{formatCurrencyShort(record.amount)}
+        </p>
+        <div className="flex items-center justify-between gap-1 mt-0.5">
+          <p className="text-[10px] amount-num truncate min-w-0" style={{ color: 'var(--ink-3)' }}>
+            {formatDateTime(record.createdAt)}
+          </p>
+          <button
+            onClick={() => deleteTransfer(record.id)}
+            className="flex-shrink-0 p-0.5"
+            aria-label={t('common.delete')}
+          >
+            <Trash2 size={12} style={{ color: 'var(--expense)' }} />
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="page-root pb-6">
@@ -284,9 +383,31 @@ export const AccountDetail = ({ onBack, accountId, onEditTransaction }: AccountD
           </div>
         </div>
 
-        {/* 交易记录：左列收入、右列支出，直观呈现资金双向变动 */}
-        <h2 className="section-title">{t('accountDetail.transactions')}</h2>
-        {sortedRecords.length > 0 ? (
+        {/* 交易记录：默认单列（信息完整），可切换收入/支出双列对照 */}
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <h2 className="section-title" style={{ marginBottom: 0 }}>{t('accountDetail.transactions')}</h2>
+          <button
+            onClick={toggleLayout}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium flex-shrink-0"
+            style={{ background: 'var(--paper)', color: 'var(--ink-2)', border: '1px solid var(--line)' }}
+            aria-label={t('accountDetail.layoutToggleAria')}
+          >
+            {layout === 'dual' ? <List size={13} /> : <LayoutGrid size={13} />}
+            {layout === 'dual' ? t('accountDetail.layoutSingle') : t('accountDetail.layoutDual')}
+          </button>
+        </div>
+        {sortedRecords.length === 0 ? (
+          <div className="card flex flex-col items-center py-12">
+            <div className="w-16 h-16 rounded-full flex items-center justify-center mb-3" style={{ background: 'var(--paper-deep)' }}>
+              <Wallet size={28} style={{ color: 'var(--ink-2)' }} />
+            </div>
+            <p className="text-sm" style={{ color: 'var(--ink-2)' }}>{t('accountDetail.emptyRecords')}</p>
+          </div>
+        ) : layout === 'single' ? (
+          <div className="space-y-2 pb-6">
+            {sortedRecords.map((record) => renderRecordCard(record))}
+          </div>
+        ) : (
           <div className="grid grid-cols-2 gap-2.5 pb-6">
             {([
               { key: 'in' as const, label: t('common.income'), color: 'var(--primary)' },
@@ -310,92 +431,12 @@ export const AccountDetail = ({ onBack, accountId, onEditTransaction }: AccountD
                         —
                       </div>
                     ) : (
-                      columnRecords.map((record) => {
-                        const isIn = record.direction === 'in';
-                        const amountColor = isIn ? 'var(--primary)' : 'var(--expense)';
-
-                        if (record.type === 'transaction' && record.transaction) {
-                          const tx = record.transaction;
-                          const category = useStore.getState().getCategoryById(tx.categoryId);
-                          return (
-                            <div
-                              key={record.id}
-                              role="button"
-                              tabIndex={0}
-                              onClick={onEditTransaction ? () => onEditTransaction(tx) : undefined}
-                              className="card p-2.5 active:brightness-95 transition-[filter]"
-                            >
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                                  style={{ backgroundColor: category?.color || 'var(--ink-2)' }}
-                                />
-                                <span className="text-xs truncate min-w-0" style={{ color: 'var(--ink-2)' }}>
-                                  {category?.name || t('common.unclassified')}
-                                </span>
-                              </div>
-                              <p className="text-sm font-bold amount-num mt-1 truncate" style={{ color: amountColor }}>
-                                {isIn ? '+' : '-'}{formatCurrencyShort(record.amount)}
-                              </p>
-                              <div className="flex items-center justify-between gap-1 mt-0.5">
-                                <p className="text-[10px] truncate min-w-0" style={{ color: 'var(--ink-2)' }}>
-                                  {tx.note || formatDateTime(record.createdAt)}
-                                </p>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    deleteTransaction(record.id);
-                                  }}
-                                  className="flex-shrink-0 p-0.5"
-                                  aria-label={t('common.delete')}
-                                >
-                                  <Trash2 size={12} style={{ color: 'var(--expense)' }} />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        }
-
-                        return (
-                          <div key={record.id} className="card p-2.5">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <ArrowRightLeft size={12} className="flex-shrink-0" style={{ color: 'var(--ink-2)' }} />
-                              <span className="text-xs truncate min-w-0" style={{ color: 'var(--ink-2)' }}>
-                                {isIn ? t('accountDetail.transferIn') : t('accountDetail.transferOut')}
-                                {' · '}
-                                {record.relatedAccount?.name || t('accountDetail.unknownAccount')}
-                              </span>
-                            </div>
-                            <p className="text-sm font-bold amount-num mt-1 truncate" style={{ color: amountColor }}>
-                              {isIn ? '+' : '-'}{formatCurrencyShort(record.amount)}
-                            </p>
-                            <div className="flex items-center justify-between gap-1 mt-0.5">
-                              <p className="text-[10px] truncate min-w-0" style={{ color: 'var(--ink-2)' }}>
-                                {formatDateTime(record.createdAt)}
-                              </p>
-                              <button
-                                onClick={() => deleteTransfer(record.id)}
-                                className="flex-shrink-0 p-0.5"
-                                aria-label={t('common.delete')}
-                              >
-                                <Trash2 size={12} style={{ color: 'var(--expense)' }} />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })
+                      columnRecords.map((record) => renderRecordCard(record))
                     )}
                   </div>
                 </div>
               );
             })}
-          </div>
-        ) : (
-          <div className="card flex flex-col items-center py-12">
-            <div className="w-16 h-16 rounded-full flex items-center justify-center mb-3" style={{ background: 'var(--paper-deep)' }}>
-              <Wallet size={28} style={{ color: 'var(--ink-2)' }} />
-            </div>
-            <p className="text-sm" style={{ color: 'var(--ink-2)' }}>{t('accountDetail.emptyRecords')}</p>
           </div>
         )}
       </div>

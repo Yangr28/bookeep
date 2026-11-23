@@ -29,6 +29,9 @@
   "startDate": "Start date",
   "endDate": "End date",
   "transactions": "Transactions",
+  "layoutSingle": "Single",
+  "layoutDual": "Dual",
+  "layoutToggleAria": "Switch between single and dual column layout",
   "unknownAccount": "Unknown account",
   "transfer": "Transfer",
   "emptyRecords": "No transactions in this account"
