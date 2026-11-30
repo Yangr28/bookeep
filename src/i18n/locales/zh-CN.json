@@ -124,7 +124,21 @@
     "toolRecurring": "周期记账",
     "toolTemplates": "模板",
     "toolBudget": "预算",
-    "quickTemplates": "一键入账"
+    "quickTemplates": "一键入账",
+    "booky": {
+      "placeholder": "跟 Booky 说：午饭 28 微信",
+      "idleEmpty": "今天还没记账，说一句我就帮你记～",
+      "idleSpent": "今天已记 {{count}} 笔，支出 {{amount}}",
+      "idleIncome": "今天已记 {{count}} 笔，收到 {{amount}}",
+      "idleNeutral": "今天已记 {{count}} 笔，继续加油～",
+      "idleBusy": "今天已经记了 {{count}} 笔，真勤快！",
+      "thinking": "让我想想…",
+      "ready": "我理解成这样，对吗？",
+      "confidence": "识别 {{value}}%",
+      "cheer1": "记好啦，真棒！",
+      "cheer2": "又记下一笔，继续加油～",
+      "cheer3": "这一笔我记住啦！"
+    }
   },
   "record": {
     "titleEdit": "编辑记录",

@@ -124,7 +124,21 @@
     "toolRecurring": "Recurring",
     "toolTemplates": "Templates",
     "toolBudget": "Budget",
-    "quickTemplates": "Quick templates"
+    "quickTemplates": "Quick templates",
+    "booky": {
+      "placeholder": "Tell Booky: lunch 28 微信",
+      "idleEmpty": "Nothing recorded today — say a sentence and I'll log it",
+      "idleSpent": "{{count}} logged today, {{amount}} spent",
+      "idleIncome": "{{count}} logged today, {{amount}} received",
+      "idleNeutral": "{{count}} logged today. Keep it up!",
+      "idleBusy": "{{count}} entries today — you're on a roll!",
+      "thinking": "Let me think…",
+      "ready": "Here's what I got. Look right?",
+      "confidence": "{{value}}% sure",
+      "cheer1": "Got it — nicely done!",
+      "cheer2": "Another one recorded. Keep going!",
+      "cheer3": "I've remembered this one!"
+    }
   },
   "record": {
     "titleEdit": "Edit Transaction",

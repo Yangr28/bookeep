@@ -9,11 +9,14 @@ import { BudgetCard } from '../components/dashboard/BudgetCard';
 import { QuickToolsCard } from '../components/dashboard/QuickToolsCard';
 import { TodayOverviewCard } from '../components/dashboard/TodayOverviewCard';
 import { RecentRecordsCard } from '../components/dashboard/RecentRecordsCard';
-import { getMonthKey } from '../utils/date';
+import { getMonthKey, toDateKey } from '../utils/date';
+import { formatCurrencyShort } from '../utils/format';
 import { parseSmartInputWithHistory, parseSmartInput, findCategoryByIdentifier, findAccountByKeyword } from '../utils/smartParser';
-import { Settings, Plus, Sparkles, Search, Repeat, Bookmark, PiggyBank, ArrowLeftRight, Globe, Check, Pencil, Tag, CreditCard as CreditCardIcon, History } from 'lucide-react';
+import { Settings, Send, Sparkles, Search, Repeat, Bookmark, PiggyBank, ArrowLeftRight, Globe, Check, Pencil, Tag, CreditCard as CreditCardIcon, History, Heart } from 'lucide-react';
 import { RecordActionSheet } from '../components/RecordActionSheet';
 import { getNoteSuggestions } from '../utils/recommender';
+import { AiMascot } from '../components/AiMascot';
+import { getModelProgress } from '../utils/learnedModel';
 import { useCountUp } from '../hooks/useCountUp';
 import { TransactionType, Transaction, RecordTemplate } from '../types';
 
@@ -296,6 +299,24 @@ const DashboardComponent = ({
   const totalExpense = useMemo(() => getTotalExpense(), [getTotalExpense, transactions]);
   const totalAssets = useMemo(() => getTotalAssets(), [getTotalAssets, accounts, transactions]);
 
+  // 今日笔数 + Booky 待机状态语（结合今日数据个性化）
+  const todayDateKey = toDateKey(new Date());
+  const todayCount = useMemo(
+    () => transactions.filter((tx) => toDateKey(new Date(tx.createdAt)) === todayDateKey).length,
+    [transactions, todayDateKey],
+  );
+  const bookyIdleLine = useMemo(() => {
+    if (todayCount === 0) return t('dashboard.booky.idleEmpty');
+    if (todayCount >= 6) return t('dashboard.booky.idleBusy', { count: todayCount });
+    if (todayExpense > 0) {
+      return t('dashboard.booky.idleSpent', { count: todayCount, amount: formatCurrencyShort(todayExpense) });
+    }
+    if (todayIncome > 0) {
+      return t('dashboard.booky.idleIncome', { count: todayCount, amount: formatCurrencyShort(todayIncome) });
+    }
+    return t('dashboard.booky.idleNeutral', { count: todayCount });
+  }, [todayCount, todayExpense, todayIncome, t]);
+
   // 当月预算汇总（总预算/已用/超支项数），仅 budgets 或 transactions 变化时重算
   const currentMonth = getMonthKey(new Date());
   const budgetSummary = useMemo(() => {
@@ -320,6 +341,15 @@ const DashboardComponent = ({
 
   const [smartInput, setSmartInput] = useState('');
   const smartInputRef = useRef<HTMLInputElement>(null);
+
+  // Booky 助手：形象等级 + 保存成功庆祝
+  const mascotLevel = useMemo(() => getModelProgress().level, [transactions]);
+  const [bookyCheer, setBookyCheer] = useState(false);
+  const [cheerLine, setCheerLine] = useState(0);
+  const cheerTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (cheerTimerRef.current) window.clearTimeout(cheerTimerRef.current);
+  }, []);
 
   // 历史备注前缀补全候选（250ms 防抖，最多 5 条；无候选不显示）
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -379,7 +409,10 @@ const DashboardComponent = ({
     accountName: string | null;
     note: string;
     currency: string;
+    confidence: number;
   }>(null);
+  // 已输入但解析未完成：Booky 显示"思考中"
+  const bookyThinking = !!smartInput.trim() && !preview;
 
   useEffect(() => {
     const text = smartInput.trim();
@@ -401,6 +434,7 @@ const DashboardComponent = ({
         accountName: account?.name ?? null,
         note: r.note,
         currency: r.currency,
+        confidence: r.confidence,
       });
     }, 280);
     return () => clearTimeout(timer);
@@ -498,6 +532,11 @@ const DashboardComponent = ({
       currency: d.currency,
       dateTime: d.dateTime,
     });
+    // Booky 庆祝：跳一下 + 爱心 + 随机夸奖
+    setCheerLine(Math.floor(Math.random() * 3));
+    setBookyCheer(true);
+    if (cheerTimerRef.current) window.clearTimeout(cheerTimerRef.current);
+    cheerTimerRef.current = window.setTimeout(() => setBookyCheer(false), 1600);
     setConfirmData(null);
     setSmartInput('');
     setPreview(null);
@@ -657,22 +696,69 @@ const DashboardComponent = ({
   // 快速记账卡片（智能输入 + 预览），作为可排序卡片渲染
   const renderQuickRecord = () => (
     <div className="px-4 mt-3">
-      <div className="card p-3">
-        {/* 智能输入（含历史备注补全候选与语音入口） */}
-        <div ref={smartAreaRef} className="mb-2">
+      <div className="card overflow-visible p-3.5">
+        {/* Booky 助手：形象 + 状态提示 */}
+        <div className="flex items-center gap-2.5 mb-3">
           <div
-            className="flex items-center rounded-button px-2.5 py-2 border-2 transition-colors"
-            style={{ background: 'var(--paper)', borderColor: 'transparent' }}
+            className="relative flex-shrink-0 rounded-button flex items-center justify-center"
+            style={{ width: 44, height: 44, background: 'var(--primary-soft)' }}
           >
-            <Sparkles size={16} className="mr-2 flex-shrink-0" style={{ color: 'var(--primary-ink)' }} />
+            <div className={bookyCheer ? 'mascot-celebrate' : ''}>
+              <AiMascot
+                level={mascotLevel}
+                size={40}
+                blink
+                limbs
+                animated={!bookyCheer}
+                mood={bookyCheer || (preview && preview.amount) ? 'happy' : 'auto'}
+              />
+            </div>
+            {/* 保存成功时冒出爱心 */}
+            {bookyCheer &&
+              [0, 1, 2].map((i) => (
+                <Heart
+                  key={i}
+                  size={10}
+                  fill="#FF7A9C"
+                  className="mascot-heart absolute pointer-events-none"
+                  style={{ left: 4 + i * 12, top: 1, color: '#FF7A9C', animationDelay: `${i * 0.08}s` }}
+                />
+              ))}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="font-semibold text-sm" style={{ color: 'var(--ink)' }}>Booky</p>
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded-full flex-shrink-0"
+                style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }}
+              >
+                {t(`settings.data.learn.levels.${mascotLevel}`)}
+              </span>
+            </div>
+            <p className="text-xs mt-0.5 leading-snug" style={{ color: 'var(--ink-2)', minHeight: 16 }}>
+              {bookyCheer
+                ? t(`dashboard.booky.cheer${cheerLine + 1}`)
+                : smartInput.trim()
+                  ? bookyThinking
+                    ? t('dashboard.booky.thinking')
+                    : t('dashboard.booky.ready')
+                  : bookyIdleLine}
+            </p>
+          </div>
+        </div>
+
+        {/* 智能输入（含历史备注补全候选与语音入口） */}
+        <div ref={smartAreaRef}>
+          <div className="booky-composer flex items-center gap-2 rounded-button px-2.5 py-2 transition-all">
+            <Sparkles size={15} className="flex-shrink-0" style={{ color: 'var(--primary)' }} />
             <input
               ref={smartInputRef}
               type="text"
               value={smartInput}
               onChange={(e) => setSmartInput(e.target.value)}
               onKeyPress={(e) => { if (e.key === 'Enter') handleSmartSubmit(); }}
-              placeholder={t('dashboard.smartInputPlaceholder')}
-              className="flex-1 min-w-0 bg-transparent outline-none text-sm"
+              placeholder={t('dashboard.booky.placeholder')}
+              className="flex-1 min-w-0 bg-transparent outline-none text-sm py-1.5"
               style={{ color: 'var(--ink)' }}
               role="combobox"
               aria-autocomplete="list"
@@ -682,14 +768,14 @@ const DashboardComponent = ({
             <button
               onClick={() => handleSmartSubmit()}
               aria-label={t('dashboard.save')}
-              className="ml-2 w-8 h-8 rounded-full flex items-center justify-center transition-all flex-shrink-0"
+              className="w-8 h-8 rounded-full flex items-center justify-center transition-all flex-shrink-0"
               style={
                 smartInput.trim()
                   ? { background: 'var(--primary)', color: '#fff' }
                   : { background: 'var(--paper-deep)', color: 'var(--ink-2)' }
               }
             >
-              <Plus size={16} />
+              <Send size={15} />
             </button>
           </div>
 
@@ -698,7 +784,7 @@ const DashboardComponent = ({
             <div
               id="smart-suggestion-list"
               role="listbox"
-              className="mt-1 mb-2 rounded-button overflow-hidden animate-fade-in divide-y divide-[color:var(--line)]"
+              className="mt-1.5 rounded-button overflow-hidden animate-fade-in divide-y divide-[color:var(--line)]"
               style={{ background: 'var(--card)', border: '1px solid var(--line)', boxShadow: 'var(--shadow-card)' }}
             >
               {suggestions.map((s) => (
@@ -719,24 +805,47 @@ const DashboardComponent = ({
           )}
         </div>
 
-        {/* 智能解析预览 */}
+        {/* 智能解析预览：助手回复气泡 */}
         {preview && (preview.amount || preview.categoryName || preview.accountName) && (
           <div
-            className="rounded-button px-2.5 py-2 mb-2 animate-stagger-in"
+            className="relative rounded-button px-2.5 py-2.5 mt-3 animate-stagger-in"
             style={{ background: 'var(--paper-deep)', border: '1px solid var(--line)' }}
           >
-            <div className="flex items-center gap-2 flex-wrap text-xs">
-              <span
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold"
-                style={{
-                  background: preview.type === 'income' ? 'var(--primary-soft)' : 'var(--expense-soft)',
-                  color: preview.type === 'income' ? 'var(--primary)' : 'var(--expense)',
-                }}
-              >
-                {preview.type === 'income' ? t('common.income') : t('common.expense')}
-                {preview.amount && <span className="amount-num">¥{preview.amount}</span>}
-                {preview.currency && preview.currency !== 'CNY' && <span className="opacity-70">{preview.currency}</span>}
+            {/* 指向 Booky 的小尾巴，强化"助手回复"的感觉 */}
+            <span
+              className="absolute w-2.5 h-2.5 -top-1.5 left-4"
+              style={{
+                transform: 'rotate(45deg)',
+                background: 'var(--paper-deep)',
+                borderLeft: '1px solid var(--line)',
+                borderTop: '1px solid var(--line)',
+              }}
+            />
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-2 min-w-0">
+                <span
+                  className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0"
+                  style={{
+                    background: preview.type === 'income' ? 'var(--primary-soft)' : 'var(--expense-soft)',
+                    color: preview.type === 'income' ? 'var(--primary)' : 'var(--expense)',
+                  }}
+                >
+                  {preview.type === 'income' ? t('common.income') : t('common.expense')}
+                </span>
+                <span className="amount-num text-base font-bold truncate" style={{ color: 'var(--ink)' }}>
+                  {preview.amount ? `¥${preview.amount}` : t('dashboard.incomplete')}
+                </span>
+                {preview.currency && preview.currency !== 'CNY' && (
+                  <span className="text-[10px] flex-shrink-0" style={{ color: 'var(--ink-2)' }}>{preview.currency}</span>
+                )}
+              </div>
+              <span className="text-[10px] flex-shrink-0" style={{ color: 'var(--primary)' }}>
+                {t('dashboard.booky.confidence', { value: Math.round(preview.confidence * 100) })}
               </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap mt-2 text-xs">
               {preview.categoryName ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full" style={{ background: 'var(--card)', color: 'var(--ink)' }}>
                   <Tag size={11} style={{ color: 'var(--ink-2)' }} />{preview.categoryName}
@@ -756,10 +865,11 @@ const DashboardComponent = ({
                 </span>
               )}
               {preview.note && (
-                <span className="px-2 py-0.5 rounded-full truncate max-w-[10rem]" style={{ color: 'var(--ink-2)' }}>{preview.note}</span>
+                <span className="px-1 py-0.5 truncate max-w-[10rem]" style={{ color: 'var(--ink-2)' }}>{preview.note}</span>
               )}
             </div>
-            <div className="flex gap-2 mt-1.5">
+
+            <div className="flex gap-2 mt-2.5">
               <button
                 onClick={() => handleSmartSubmit()}
                 disabled={!(preview.amount && preview.categoryId && preview.accountId)}
@@ -776,7 +886,7 @@ const DashboardComponent = ({
               <button
                 onClick={() => handleSmartSubmit(undefined, { forceEdit: true })}
                 className="flex-1 py-1.5 rounded-button text-xs font-medium transition-all flex items-center justify-center gap-1"
-                style={{ background: 'var(--paper)', color: 'var(--ink)', border: '1px solid var(--line)' }}
+                style={{ background: 'var(--card)', color: 'var(--ink)', border: '1px solid var(--line)' }}
               >
                 <Pencil size={13} />
                 {t('dashboard.edit')}
