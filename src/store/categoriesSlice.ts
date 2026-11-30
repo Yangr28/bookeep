@@ -9,6 +9,8 @@ export interface CategoriesSlice {
   deleteCategory: (id: string) => void;
   /** 撤销删除：把分类放回原位置（记录的分类 ID 未变，可完全恢复） */
   restoreCategory: (category: Category, index?: number) => void;
+  /** 编辑分类（名称/图标/颜色）。记录只存分类 ID，展示时按 ID 取分类，改后全站自动同步 */
+  updateCategory: (id: string, patch: Partial<Omit<Category, 'id'>>) => void;
   getCategoryById: (id: string) => Category | undefined;
   setCategories: (categories: Category[]) => void;
 }
@@ -50,6 +52,14 @@ export const createCategoriesSlice: StateCreator<CategoriesSlice> = (set, get) =
 
   getCategoryById: (id) => {
     return get().categories.find((c) => c.id === id);
+  },
+
+  updateCategory: (id, patch) => {
+    set((state) => {
+      const updated = state.categories.map((c) => (c.id === id ? { ...c, ...patch, id: c.id } : c));
+      saveCategories(updated);
+      return { categories: updated };
+    });
   },
 
   setCategories: (categories) => {

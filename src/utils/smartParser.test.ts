@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Account, TransactionType } from '../types';
+import { Account, Transaction, TransactionType } from '../types';
 import { parseSmartInput, findCategoryByIdentifier } from './smartParser';
 import { toDateKey, addMonths } from './date';
 
@@ -390,5 +390,152 @@ describe('parseSmartInput 口语日期时间', () => {
     const r = parseSmartInput('8点5分买早餐6块', accounts, makeCategories());
     expect(r.time).toBe('08:05');
     expect(r.amount).toBe('6');
+  });
+});
+
+describe('parseSmartInput 收支方向（转账给我 / 转给别人）', () => {
+  it('"别人转账给我200" → 收入，不再被"转账"误判为支出', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('别人转账给我200', accounts, cats);
+    expect(r.type).toBe('income');
+    expect(r.amount).toBe('200');
+  });
+
+  it('"张三转给我200" → 收入/其他收入', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('张三转给我200', accounts, cats);
+    expect(r.type).toBe('income');
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('i-其他收入');
+  });
+
+  it('"收到转账500" → 收入', () => {
+    const r = parseSmartInput('收到转账500', accounts, makeCategories());
+    expect(r.type).toBe('income');
+  });
+
+  it('"给张三转账200" → 支出/转账', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('给张三转账200', accounts, cats);
+    expect(r.type).toBe('expense');
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('e-转账');
+  });
+
+  it('"转账给张三200" → 支出', () => {
+    const r = parseSmartInput('转账给张三200', accounts, makeCategories());
+    expect(r.type).toBe('expense');
+  });
+
+  it('"发红包100" → 支出（"红包"不再抢成收入）', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('发红包100', accounts, cats);
+    expect(r.type).toBe('expense');
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('e-转账');
+  });
+});
+
+describe('parseSmartInput 常见词汇扩充', () => {
+  it('"洗牙300" → 医疗', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('洗牙300', accounts, cats);
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('e-医疗');
+  });
+
+  it('"代驾80" → 交通', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('代驾80', accounts, cats);
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('e-交通');
+  });
+
+  it('"露营200" → 娱乐', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('露营200', accounts, cats);
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('e-娱乐');
+  });
+
+  it('"会员费30" → 其他', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('会员费30', accounts, cats);
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('e-其他');
+  });
+
+  it('"燃气充值100" → 住房', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('燃气充值100', accounts, cats);
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('e-住房');
+  });
+});
+
+describe('parseSmartInput 备注记忆（含收支方向）', () => {
+  const history = (items: Array<Partial<Transaction> & { note: string; type: TransactionType; createdAt: string }>): Transaction[] =>
+    items.map((item, i) => ({
+      id: `h-${i}`,
+      amount: 100,
+      categoryId: '',
+      accountId: 'a-alipay',
+      ...item,
+    } as Transaction));
+
+  it('同一备注上次是收入 → 本次无显式信号时按收入并沿用分类', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('张三200', accounts, cats, history([
+      { note: '张三', type: 'income', categoryId: 'i-其他收入', createdAt: '2026-11-01T10:00:00.000Z' },
+    ]));
+    expect(r.type).toBe('income');
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('i-其他收入');
+  });
+
+  it('词级学习：历史"楼下理发"→购物，输入"理发30"沿用该分类（不按词典归医疗）', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('理发30', accounts, cats, history([
+      { note: '楼下理发', type: 'expense', categoryId: 'e-购物', createdAt: '2026-11-01T10:00:00.000Z' },
+    ]));
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('e-购物');
+  });
+
+  it('词级学习：用户把"外卖"记成收入后，输入"外卖30"按收入（同一个词以用户为准）', () => {
+    const r = parseSmartInput('外卖30', accounts, makeCategories(), history([
+      { note: '外卖', type: 'income', categoryId: 'i-其他收入', createdAt: '2026-11-01T10:00:00.000Z' },
+    ]));
+    expect(r.type).toBe('income');
+  });
+
+  it('更具体的词典词优先于记忆词："苹果"的历史不会覆盖"苹果手机"', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('苹果手机8000', accounts, cats, history([
+      { note: '苹果', type: 'expense', categoryId: 'e-娱乐', createdAt: '2026-11-01T10:00:00.000Z' },
+    ]));
+    expect(r.type).toBe('expense');
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('e-购物');
+  });
+
+  it('口语短语记忆："收房租"记成收入后，输入"收房租800"按收入（优于"房租"支出词典）', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('收房租800', accounts, cats, history([
+      { note: '收房租', type: 'income', categoryId: 'i-其他收入', createdAt: '2026-11-01T10:00:00.000Z' },
+    ]));
+    expect(r.type).toBe('income');
+    expect(findCategoryByIdentifier(cats, r.type, r.categoryKeyword)).toBe('i-其他收入');
+  });
+
+  it('用户最近一次修改优先：updatedAt 更晚的纠正覆盖旧记录', () => {
+    const cats = makeCategories();
+    const r = parseSmartInput('老王200', accounts, cats, history([
+      { note: '老王', type: 'expense', categoryId: 'e-其他', createdAt: '2026-11-20T10:00:00.000Z' },
+      {
+        note: '老王',
+        type: 'income',
+        categoryId: 'i-其他收入',
+        createdAt: '2026-11-01T10:00:00.000Z',
+        updatedAt: '2026-11-25T10:00:00.000Z',
+      },
+    ]));
+    expect(r.type).toBe('income');
+  });
+
+  it('过短备注（单字）不参与记忆', () => {
+    const r = parseSmartInput('饭20', accounts, makeCategories(), history([
+      { note: '饭', type: 'income', categoryId: 'i-其他收入', createdAt: '2026-11-01T10:00:00.000Z' },
+    ]));
+    expect(r.type).toBe('expense');
   });
 });

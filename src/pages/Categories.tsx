@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/useStore';
 import { TransactionType, Category } from '../types';
-import { Plus, X, Palette } from 'lucide-react';
+import { Plus, X, Palette, Pencil } from 'lucide-react';
 import { HsvColorPicker, HexColorInput } from 'react-colorful';
 import { getIcon, CATEGORY_ICONS } from '../utils/iconMap';
 
@@ -54,6 +54,8 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
   }, []);
 
   const [showAddModal, setShowAddModal] = useState(false);
+  // 非空表示正在编辑该分类（复用添加弹层，仅换标题与保存动作）
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const colorPickerRef = useRef<HTMLDivElement>(null);
 
@@ -75,6 +77,7 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
   const categories = useStore((state) => state.categories);
   const transactions = useStore((state) => state.transactions);
   const addCategory = useStore((state) => state.addCategory);
+  const updateCategory = useStore((state) => state.updateCategory);
   const deleteCategory = useStore((state) => state.deleteCategory);
   const restoreCategory = useStore((state) => state.restoreCategory);
 
@@ -145,10 +148,9 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
     '#8B5CF6', '#A855F7', '#D946EF', '#EC4899', '#F43F5E',
   ];
 
-  const handleAddCategory = () => {
-    if (!newCategory.name.trim()) return;
-    addCategory(newCategory);
+  const resetForm = () => {
     setShowAddModal(false);
+    setEditingCategory(null);
     setIconGroup('全部');
     setShowColorPicker(false);
     setNewCategory({
@@ -157,6 +159,31 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
       icon: 'Circle',
       color: '#EF4444',
     });
+  };
+
+  const handleSaveCategory = () => {
+    const name = newCategory.name.trim();
+    if (!name) return;
+    if (editingCategory) {
+      // 只改分类本身；历史记录只存 categoryId，展示时会自动用新图标
+      updateCategory(editingCategory.id, { name, icon: newCategory.icon, color: newCategory.color });
+    } else {
+      addCategory({ ...newCategory, name });
+    }
+    resetForm();
+  };
+
+  const handleEditCategory = (category: Category) => {
+    setEditingCategory(category);
+    setNewCategory({
+      name: category.name,
+      type: category.type,
+      icon: category.icon,
+      color: category.color,
+    });
+    setIconGroup('全部');
+    setShowColorPicker(false);
+    setShowAddModal(true);
   };
 
   return (
@@ -180,6 +207,7 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
             <button
               onClick={() => {
                 setNewCategory((prev) => ({ ...prev, type: 'expense' }));
+                setEditingCategory(null);
                 setShowAddModal(true);
               }}
               className="icon-btn w-9 h-9"
@@ -209,6 +237,17 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
                   >
                     <X size={12} />
                   </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleEditCategory(category);
+                    }}
+                    className="absolute top-1 left-1 w-6 h-6 flex items-center justify-center rounded-full z-10"
+                    style={{ background: 'var(--card-solid)', color: 'var(--ink-2)', border: '1px solid var(--line)' }}
+                    aria-label={t('categories.editCategory')}
+                  >
+                    <Pencil size={11} />
+                  </button>
                   <div
                     className="p-3 rounded-full mb-2"
                     style={{ backgroundColor: `${category.color}15` }}
@@ -234,6 +273,7 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
             <button
               onClick={() => {
                 setNewCategory((prev) => ({ ...prev, type: 'income' }));
+                setEditingCategory(null);
                 setShowAddModal(true);
               }}
               className="icon-btn w-9 h-9"
@@ -263,6 +303,17 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
                   >
                     <X size={12} />
                   </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleEditCategory(category);
+                    }}
+                    className="absolute top-1 left-1 w-6 h-6 flex items-center justify-center rounded-full z-10"
+                    style={{ background: 'var(--card-solid)', color: 'var(--ink-2)', border: '1px solid var(--line)' }}
+                    aria-label={t('categories.editCategory')}
+                  >
+                    <Pencil size={11} />
+                  </button>
                   <div
                     className="p-3 rounded-full mb-2"
                     style={{ backgroundColor: `${category.color}15` }}
@@ -279,12 +330,12 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
         </div>
       </div>
 
-      {/* 添加分类底部弹层 */}
+      {/* 添加 / 编辑分类底部弹层 */}
       {showAddModal && createPortal(
         <div
           className="fixed inset-0 z-[100] flex items-end justify-center"
           style={{ background: 'rgba(43,41,37,0.45)' }}
-          onClick={() => setShowAddModal(false)}
+          onClick={resetForm}
         >
           <div
             className="sheet w-full max-w-md max-h-[85vh] overflow-y-auto animate-slide-up"
@@ -294,9 +345,11 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
               className="sticky top-0 z-10 px-5 py-4 flex items-center justify-between"
               style={{ background: 'var(--card)', borderBottom: '1px solid var(--line)' }}
             >
-              <h2 className="text-lg font-semibold" style={{ color: 'var(--ink)' }}>{t('categories.addTitle')}</h2>
+              <h2 className="text-lg font-semibold" style={{ color: 'var(--ink)' }}>
+                {editingCategory ? t('categories.editTitle') : t('categories.addTitle')}
+              </h2>
               <button
-                onClick={() => setShowAddModal(false)}
+                onClick={resetForm}
                 className="icon-btn w-9 h-9"
                 aria-label={t('categories.close')}
               >
@@ -428,11 +481,11 @@ export const Categories = ({ onViewCategoryDetail, onColorPickerOpenChange }: Ca
               </div>
 
               <button
-                onClick={handleAddCategory}
+                onClick={handleSaveCategory}
                 disabled={!newCategory.name.trim()}
                 className="btn-primary w-full mt-2"
               >
-                {t('categories.addTitle')}
+                {editingCategory ? t('categories.saveEdit') : t('categories.addTitle')}
               </button>
             </div>
           </div>

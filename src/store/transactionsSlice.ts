@@ -2,6 +2,7 @@ import { StateCreator } from 'zustand';
 import { Transaction, Account } from '../types';
 import { initialTransactions } from '../data/initialData';
 import { loadTransactions, saveTransactions, saveAccounts, isFirstLaunch } from '../utils/storage';
+import { learnFromTransactions } from '../utils/learnedModel';
 
 export interface TransactionsSlice {
   transactions: Transaction[];
@@ -69,13 +70,19 @@ export const createTransactionsSlice: StateCreator<
 
       return { transactions: updatedTransactions, accounts: updatedAccounts };
     });
+    // 本地学习模型：用户保存即训练一条（离线增量学习，数据不出设备）
+    learnFromTransactions([newTransaction]);
   },
 
   updateTransaction: (id, transaction) => {
+    let learned: Transaction | null = null;
     set((state) => {
       const oldTransaction = state.transactions.find((t) => t.id === id);
+      const updatedAt = new Date().toISOString();
+      if (oldTransaction) learned = { ...oldTransaction, ...transaction, updatedAt };
       const updatedTransactions = state.transactions.map((t) =>
-        t.id === id ? { ...t, ...transaction } : t
+        // 记录编辑时间：智能记忆按"最近一次修改"优先，用户纠正后立即生效
+        t.id === id ? { ...t, ...transaction, updatedAt } : t
       );
       saveTransactions(updatedTransactions);
 
@@ -112,18 +119,25 @@ export const createTransactionsSlice: StateCreator<
 
       return { transactions: updatedTransactions, accounts: updatedAccounts };
     });
+    if (learned) learnFromTransactions([learned]);
   },
 
   moveTransactionsToCategory: (ids, categoryId) => {
     if (ids.length === 0) return;
+    let learned: Transaction[] = [];
     set((state) => {
       const idSet = new Set(ids);
+      const now = new Date().toISOString();
       const updatedTransactions = state.transactions.map((t) =>
-        idSet.has(t.id) ? { ...t, categoryId } : t
+        // 批量改分类同样视为用户纠正，写入 updatedAt 让智能记忆立即以新分类为准
+        idSet.has(t.id) ? { ...t, categoryId, updatedAt: now } : t
       );
+      learned = updatedTransactions.filter((t) => idSet.has(t.id));
       saveTransactions(updatedTransactions);
       return { transactions: updatedTransactions };
     });
+    // 用户的批量纠正也喂给学习模型
+    learnFromTransactions(learned);
   },
 
   moveTransactionsToAccount: (ids, accountId) => {

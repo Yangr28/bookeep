@@ -31,6 +31,21 @@
     "exportExcel": "导出 Excel",
     "exportExcelDesc": "导出账单明细为 Excel 表格（.xlsx）",
     "exportExcelBusy": "正在生成 Excel…",
+    "learn": {
+      "title": "智能学习",
+      "desc": "已学习 {{count}} 笔你的记账习惯（全程离线，只存本机）",
+      "levels": {
+        "starter": "初学",
+        "learner": "学习中",
+        "skilled": "熟练",
+        "expert": "默契"
+      },
+      "nextLevel": "再记 {{count}} 笔，我会更懂你",
+      "maxLevel": "我已经很懂你的记账习惯了",
+      "reset": "重置",
+      "resetTitle": "已重置学习数据",
+      "resetMessage": "之后会重新从你的新记账中学习"
+    },
     "excelPicker": {
       "title": "选择导出分类",
       "subtitle": "只导出所选分类的账单明细",

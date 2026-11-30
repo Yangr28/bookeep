@@ -15,6 +15,8 @@ export interface Transaction {
   categoryId: string;
   note: string;
   createdAt: string;
+  /** 最近一次被编辑的时间。用于让用户的修正优先于旧记录参与智能记忆 */
+  updatedAt?: string;
   accountId: string;
   currency?: string;        // 原始货币代码（如 'USD', 'JPY'），默认 'CNY'
   originalAmount?: number;  // 原始货币金额

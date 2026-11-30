@@ -18,6 +18,8 @@ import { getLocalVersions, compareVersions } from '../utils/update';
 import { AppLock, isAppLockEnabled, disableAppLock } from '../components/AppLock';
 import { exportToExcel } from '../utils/exportExcel';
 import { decryptBackupText, isEncryptedBackup, BackupDecryptError } from '../utils/backupCrypto';
+import { getModelProgress, resetModel, ensureBootstrapped } from '../utils/learnedModel';
+import { AiMascot } from '../components/AiMascot';
 
 import type { UpdateFlowState } from '../hooks/useUpdateCheck';
 import {
@@ -106,6 +108,14 @@ export const Settings = ({ isTab = false, onBack, isDark, onToggleTheme, onCheck
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);
+
+  /** 本地学习模型进度（打开设置页时读取一次） */
+  const [modelStats, setModelStats] = useState(() => getModelProgress());
+  const handleResetModel = useCallback(() => {
+    resetModel();
+    setModelStats(getModelProgress());
+    showToast('info', t('settings.data.learn.resetTitle'), t('settings.data.learn.resetMessage'));
+  }, [showToast, t]);
 
   /** 导入确认弹窗（覆盖当前数据） */
   const [importConfirm, setImportConfirm] = useState<{ data: ReturnType<typeof parseImportData> } | null>(null);
@@ -296,6 +306,10 @@ export const Settings = ({ isTab = false, onBack, isDark, onToggleTheme, onCheck
     setBudgets(imported.budgets);
     setFixedDeposits(imported.fixedDeposits);
     setLoans(imported.loans);
+    // 导入覆盖数据后重建学习模型：清空旧习惯，用新数据冷启动训练
+    resetModel();
+    ensureBootstrapped(imported.transactions);
+    setModelStats(getModelProgress());
   };
 
   /** 确认导入：覆盖当前数据 */
@@ -920,6 +934,46 @@ export const Settings = ({ isTab = false, onBack, isDark, onToggleTheme, onCheck
             </div>
             <ChevronRight size={18} className="flex-shrink-0" style={{ color: 'var(--ink-2)' }} />
           </button>
+
+          {/* 本地学习模型：AI 形象 + 学习进度 + 重置 */}
+          <div className="w-full p-3.5" style={{ borderTop: '1px solid var(--line)' }}>
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-button flex items-center justify-center flex-shrink-0" style={{ background: 'var(--primary-soft)' }}>
+                <AiMascot level={modelStats.level} size={34} />
+              </div>
+              <div className="flex-1 text-left min-w-0">
+                <p className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--ink)' }}>
+                  {t('settings.data.learn.title')}
+                  <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full" style={{ background: 'var(--primary-soft)', color: 'var(--primary-ink)' }}>
+                    {t(`settings.data.learn.levels.${modelStats.level}`)}
+                  </span>
+                </p>
+                <p className="text-sm truncate" style={{ color: 'var(--ink-2)' }}>
+                  {t('settings.data.learn.desc', { count: modelStats.trained })}
+                </p>
+              </div>
+              <button
+                onClick={handleResetModel}
+                className="flex-shrink-0 text-xs px-2.5 py-1.5 rounded-full active:brightness-95"
+                style={{ background: 'var(--paper)', color: 'var(--ink-2)' }}
+              >
+                {t('settings.data.learn.reset')}
+              </button>
+            </div>
+            <div className="mt-3">
+              <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--paper-deep)' }}>
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{ width: `${modelStats.percent}%`, background: 'var(--primary)' }}
+                />
+              </div>
+              <p className="text-[11px] mt-1.5" style={{ color: 'var(--ink-2)' }}>
+                {modelStats.nextAt === null
+                  ? t('settings.data.learn.maxLevel')
+                  : t('settings.data.learn.nextLevel', { count: modelStats.nextAt })}
+              </p>
+            </div>
+          </div>
 
           <button
             onClick={handleImport}

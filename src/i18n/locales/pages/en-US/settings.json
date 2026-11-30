@@ -31,6 +31,21 @@
     "exportExcel": "Export Excel",
     "exportExcelDesc": "Export transactions as an Excel workbook (.xlsx)",
     "exportExcelBusy": "Generating Excel…",
+    "learn": {
+      "title": "Smart learning",
+      "desc": "Learned from {{count}} of your records (offline, stored only on this device)",
+      "levels": {
+        "starter": "Rookie",
+        "learner": "Learning",
+        "skilled": "Skilled",
+        "expert": "In sync"
+      },
+      "nextLevel": "{{count}} more records and I'll know you better",
+      "maxLevel": "I know your habits well now",
+      "reset": "Reset",
+      "resetTitle": "Learning data reset",
+      "resetMessage": "It will keep learning from your new records"
+    },
     "excelPicker": {
       "title": "Select categories",
       "subtitle": "Export only the selected categories",

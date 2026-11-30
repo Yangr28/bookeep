@@ -131,6 +131,7 @@
     "titleNew": "记一笔",
     "smartPlaceholder": "智能记账，如「午饭28」",
     "smartParsed": "已智能解析，确认后保存",
+    "smartConfidence": "置信度 {{value}}%",
     "expense": "支出",
     "income": "收入",
     "selectCategory": "选择分类",

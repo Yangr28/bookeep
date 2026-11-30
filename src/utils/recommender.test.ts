@@ -124,7 +124,8 @@ describe('recommender - predictCategoryFromHistory', () => {
     ];
     const p = predictCategoryFromHistory(txs, 'expense', validIds, '团建', '', NOW);
     expect(p.categoryId).toBe('food');
-    expect(p.source).toBe('note');
+    // 词记忆上线后，"团建"这样的高频词会直接命中学到的词（比统计推断更早生效）
+    expect(p.source).toBe('memory');
     expect(p.confidence).toBeGreaterThanOrEqual(0.6);
   });
 
@@ -309,14 +310,14 @@ describe('smartParser.parseSmartInputWithHistory - 历史分类写回', () => {
     expect(r.confidence).toBeGreaterThanOrEqual(0.75);
   });
 
-  it('文本已显式命中分类关键词时，历史不覆盖结果仅增强置信度', () => {
+  it('词记忆优先于词典：用户把"滴滴"归到餐饮后，再次输入仍按餐饮', () => {
     const txs = [
       makeTx({ categoryId: 'food', note: '滴滴' }),
       makeTx({ categoryId: 'food', note: '滴滴' }),
       makeTx({ categoryId: 'food', note: '滴滴' }),
     ];
     const r = parseSmartInputWithHistory('滴滴 20', txs, [], categories);
-    expect(r.categoryKeyword).toBe('滴滴');
+    expect(r.categoryKeyword).toBe('餐饮');
     expect(r.confidence).toBeGreaterThanOrEqual(0.7);
   });
 });

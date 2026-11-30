@@ -131,6 +131,7 @@
     "titleNew": "Add Transaction",
     "smartPlaceholder": "Smart input, e.g. \"lunch 28\"",
     "smartParsed": "Parsed. Confirm to save",
+    "smartConfidence": "{{value}}% confident",
     "expense": "Expense",
     "income": "Income",
     "selectCategory": "Select category",

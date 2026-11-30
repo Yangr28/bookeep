@@ -66,16 +66,86 @@ const recentTransactions = (transactions: Transaction[], limit = HISTORY_SCAN_LI
 const isValid = (categoryId: string, validCategoryIds?: Set<string>): boolean =>
   !validCategoryIds || validCategoryIds.has(categoryId);
 
-/** 备注记忆键：小写 + 去空白/标点，用于"同一备注"的精确匹配 */
-const normalizeNoteKey = (text: string): string =>
-  text.toLowerCase().replace(/[\s，。、；：！？,.!?;:"'“”‘’]+/g, '');
+/** 记忆排序时间：编辑过的记录以最后修改时间为准，保证用户纠正后立即生效 */
+const memoryTime = (tx: Transaction): number =>
+  new Date(tx.updatedAt ?? tx.createdAt).getTime();
 
-/** 备注记忆最短长度（过短（如"饭"）记忆噪声大，交由备注词统计处理） */
-const MIN_MEMORY_NOTE_LEN = 2;
+/** 按记忆时间倒序取最近流水（只用于记忆匹配，不影响频次统计口径） */
+const recentForMemory = (transactions: Transaction[], limit = HISTORY_SCAN_LIMIT): Transaction[] =>
+  transactions
+    .slice()
+    .sort((a, b) => memoryTime(b) - memoryTime(a))
+    .slice(0, limit);
+
+/** 记忆最短词长（单字噪声大，不记忆） */
+const MIN_MEMORY_WORD_LEN = 2;
+/** 记忆最长词长：学"词"而不是学整句（"楼下理发" → "理发"也能命中） */
+const MAX_MEMORY_WORD_LEN = 6;
+
+/** 词记忆归一化：小写，去掉数字/标点/空格，只留中文与字母 */
+const normalizeNoteWords = (text: string): string =>
+  text.toLowerCase().replace(/[^\u4e00-\u9fa5a-z]+/g, '');
+
+export interface LearnedMemory {
+  type: TransactionType;
+  categoryId: string;
+  /** 命中的词/短语，用于与词典关键词比"谁更具体" */
+  word: string;
+}
+
+/** 词记忆索引缓存（key 为 transactions 数组引用，store 每次变更都会换新数组） */
+const learnedWordCache = new WeakMap<
+  Transaction[],
+  Map<string, { type: TransactionType; categoryId: string }>
+>();
 
 /**
- * 备注记忆：用户在记账页为某条备注手动选过分类后，下次输入相同备注即沿用最近一次分类。
- * 只认"最近一条"（用户后续纠正会覆盖旧记忆），一条历史即可生效——这是"学习"的核心。
+ * 从历史备注学习「词 → 收支方向 + 分类」：
+ * 把每条备注切成 2~6 字的片段全部登记（最近一次优先，后写入的不覆盖）。
+ * 这样用户常说的"理发""收房租""搭车"，下次说到同一个词即可沿用当时的归类。
+ */
+const buildLearnedWordIndex = (transactions: Transaction[]) => {
+  const cached = learnedWordCache.get(transactions);
+  if (cached) return cached;
+
+  const index = new Map<string, { type: TransactionType; categoryId: string }>();
+  // recentForMemory 已按最后修改/记录时间降序：先写入的即最近一次
+  for (const tx of recentForMemory(transactions)) {
+    if (!tx.categoryId) continue;
+    const text = normalizeNoteWords(tx.note ?? '');
+    if (text.length < MIN_MEMORY_WORD_LEN) continue;
+    for (let len = Math.min(MAX_MEMORY_WORD_LEN, text.length); len >= MIN_MEMORY_WORD_LEN; len--) {
+      for (let i = 0; i + len <= text.length; i++) {
+        const word = text.slice(i, i + len);
+        if (!index.has(word)) index.set(word, { type: tx.type, categoryId: tx.categoryId });
+      }
+    }
+  }
+  learnedWordCache.set(transactions, index);
+  return index;
+};
+
+/**
+ * 查找词记忆：在历史学到的词里按"最长匹配"命中（越长越具体）。
+ * 返回当时记录的收支方向与分类。
+ */
+export const findNoteMemory = (transactions: Transaction[], note: string): LearnedMemory | null => {
+  const text = normalizeNoteWords(note);
+  if (text.length < MIN_MEMORY_WORD_LEN) return null;
+  const index = buildLearnedWordIndex(transactions);
+  for (let len = Math.min(MAX_MEMORY_WORD_LEN, text.length); len >= MIN_MEMORY_WORD_LEN; len--) {
+    for (let i = 0; i + len <= text.length; i++) {
+      const word = text.slice(i, i + len);
+      const hit = index.get(word);
+      if (hit) return { ...hit, word };
+    }
+  }
+  return null;
+};
+
+/**
+ * 备注记忆（分类视角）：命中词记忆且分类属于当前收支类型时采用。
+ * 一条历史即可生效，用户后续纠正会覆盖旧记忆。
  */
 const predictCategoryByNoteMemory = (
   transactions: Transaction[],
@@ -83,16 +153,9 @@ const predictCategoryByNoteMemory = (
   validCategoryIds: Set<string> | undefined,
   note: string,
 ): CategoryPrediction => {
-  const noteKey = normalizeNoteKey(note);
-  if (noteKey.length < MIN_MEMORY_NOTE_LEN) {
-    return { categoryId: null, confidence: 0, source: 'none' };
-  }
-  // recentTransactions 已按 createdAt 降序，首个命中即最近一次记账
-  for (const tx of recentTransactions(transactions)) {
-    if (tx.type !== type || !isValid(tx.categoryId, validCategoryIds)) continue;
-    if (normalizeNoteKey(tx.note ?? '') === noteKey) {
-      return { categoryId: tx.categoryId, confidence: 0.9, source: 'memory' };
-    }
+  const memory = findNoteMemory(transactions, note);
+  if (memory && memory.type === type && isValid(memory.categoryId, validCategoryIds)) {
+    return { categoryId: memory.categoryId, confidence: 0.9, source: 'memory' };
   }
   return { categoryId: null, confidence: 0, source: 'none' };
 };

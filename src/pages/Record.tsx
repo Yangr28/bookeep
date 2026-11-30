@@ -8,10 +8,12 @@ import { isSameLocalDate } from '../utils/date';
 import { parseSmartInput, findCategoryByIdentifier, findAccountByKeyword } from '../utils/smartParser';
 import { getFrequentCategories, getFrequentAmounts, getFrequentTags, predictCategory, recommendAccount, getNoteSuggestions } from '../utils/recommender';
 import { calcAmount } from '../utils/calcAmount';
+import { predictByModel, ADOPT_CONFIDENCE, getModelProgress } from '../utils/learnedModel';
 import { Check, Calendar, Clock, Wallet, Sparkles, ChevronRight, ChevronDown, ArrowLeft, Circle, CheckCircle2, Copy, X } from 'lucide-react';
 import { getIcon } from '../utils/iconMap';
 import { getCurrencySymbol, getRate, convertToCNY } from '../utils/currency';
 import CurrencyPickerModal from '../components/CurrencyPickerModal';
+import { AiMascot } from '../components/AiMascot';
 
 interface RecordProps {
   editTransaction?: Transaction | null;
@@ -52,7 +54,8 @@ const RecordComponent = ({ editTransaction, onBack, onCopyTransaction, selectedD
   const { t } = useTranslation();
   const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
   const [smartInput, setSmartInput] = useState('');
-  const [showSmartResult, setShowSmartResult] = useState(false);
+  // 智能解析结果提示（含置信度），2.6 秒后自动消失
+  const [smartResult, setSmartResult] = useState<{ confidence: number } | null>(null);
   // 分类搜索（分类较多时快速过滤）
   const [categoryQuery, setCategoryQuery] = useState('');
   // 标签输入与聚焦态（聚焦时展示常用标签）
@@ -89,6 +92,8 @@ const RecordComponent = ({ editTransaction, onBack, onCopyTransaction, selectedD
   const categories = useStore((state) => state.categories);
   const accounts = useStore((state) => state.accounts);
   const transactions = useStore((state) => state.transactions);
+  // AI 形象等级跟随学习进度（流水变化后重新读取）
+  const mascotLevel = useMemo(() => getModelProgress().level, [transactions]);
 
   const selectedAccount = accounts.find(a => a.id === selectedAccountId);
 
@@ -160,10 +165,20 @@ const RecordComponent = ({ editTransaction, onBack, onCopyTransaction, selectedD
           prediction.source === 'note')
       ) {
         onCategoryChange(prediction.categoryId);
+        return;
+      }
+      // 规则/词记忆都没命中时，交给本地学习模型（长期用词习惯）
+      const modelPred = predictByModel(
+        transactions,
+        { note: q, amount: parseFloat(amount) || 0 },
+        validIds,
+      );
+      if (modelPred && modelPred.confidence >= ADOPT_CONFIDENCE) {
+        onCategoryChange(modelPred.categoryId);
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [note, type, transactions, categories, isEditMode, onCategoryChange]);
+  }, [note, amount, type, transactions, categories, isEditMode, onCategoryChange]);
 
   // 常用金额（重复金额优先、最近补位），最多 4 个；当前已输入的金额不重复展示
   const frequentAmounts = useMemo(
@@ -246,7 +261,8 @@ const RecordComponent = ({ editTransaction, onBack, onCopyTransaction, selectedD
     if (!smartInput.trim()) return;
 
     // ★ 必须传入用户账户和分类，否则 parseSmartInput 无法精确匹配用户自定义账户名/分类名
-    const result = parseSmartInput(smartInput, accounts, categories);
+    // ★ 传入历史流水：同一备注此前记过的收支方向与分类会作为记忆自动沿用
+    const result = parseSmartInput(smartInput, accounts, categories, transactions);
     let autoCategoryId: string | null = null;
 
     if (result.categoryKeyword) {
@@ -306,8 +322,8 @@ const RecordComponent = ({ editTransaction, onBack, onCopyTransaction, selectedD
       onQuickDate(d);
     }
 
-    setShowSmartResult(true);
-    setTimeout(() => setShowSmartResult(false), 2000);
+    setSmartResult({ confidence: result.confidence });
+    setTimeout(() => setSmartResult(null), 2600);
     setSmartInput('');
   }, [smartInput, accounts, categories, transactions, onTypeChange, onAmountChange, onCategoryChange, onAccountChange, onNoteChange, onQuickDate]);
 
@@ -370,10 +386,13 @@ const RecordComponent = ({ editTransaction, onBack, onCopyTransaction, selectedD
                 <Check size={16} />
               </button>
             </div>
-            {showSmartResult && (
-              <p className="text-xs mt-2 text-center animate-fade-in" style={{ color: 'var(--primary)' }}>
-                {t('record.smartParsed')}
-              </p>
+            {smartResult && (
+              <div className="mt-2 flex items-center justify-center gap-1.5 animate-fade-in">
+                <AiMascot level={mascotLevel} size={20} />
+                <span className="text-xs" style={{ color: 'var(--primary)' }}>
+                  {t('record.smartParsed')} · {t('record.smartConfidence', { value: Math.round(smartResult.confidence * 100) })}
+                </span>
+              </div>
             )}
           </div>
         )}
