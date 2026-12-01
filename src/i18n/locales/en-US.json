@@ -134,10 +134,20 @@
       "idleBusy": "{{count}} entries today — you're on a roll!",
       "thinking": "Let me think…",
       "ready": "Here's what I got. Look right?",
+      "lowConfidence": "Hmm, I'm not totally sure — mind double-checking?",
       "confidence": "{{value}}% sure",
       "cheer1": "Got it — nicely done!",
       "cheer2": "Another one recorded. Keep going!",
-      "cheer3": "I've remembered this one!"
+      "cheer3": "I've remembered this one!",
+      "pokeMe": "Poke Booky",
+      "poke1": "Hehe, you poked me~",
+      "poke2": "Poke me again and I'll get mad!",
+      "poke3": "Eep, that tickles~",
+      "poke4": "Stop messing and let's log something!",
+      "dailyStreak": "{{days}} days of logging in a row — impressive!",
+      "dailyOverspent": "Spending outpaced income by {{rate}}% this month",
+      "dailySaved": "{{rate}}% savings rate this month — saved {{amount}}",
+      "dailyUp": "Spent {{amount}} today, {{diff}} more than yesterday"
     }
   },
   "record": {

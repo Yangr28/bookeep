@@ -12,6 +12,7 @@ import { RecentRecordsCard } from '../components/dashboard/RecentRecordsCard';
 import { getMonthKey, toDateKey } from '../utils/date';
 import { formatCurrencyShort } from '../utils/format';
 import { parseSmartInputWithHistory, parseSmartInput, findCategoryByIdentifier, findAccountByKeyword } from '../utils/smartParser';
+import { generateInsights, Insight } from '../utils/insights';
 import { Settings, Send, Sparkles, Search, Repeat, Bookmark, PiggyBank, ArrowLeftRight, Globe, Check, Pencil, Tag, CreditCard as CreditCardIcon, History, Heart } from 'lucide-react';
 import { RecordActionSheet } from '../components/RecordActionSheet';
 import { getNoteSuggestions } from '../utils/recommender';
@@ -253,6 +254,7 @@ const useCardDragSort = (
 const DashboardComponent = ({
   onViewDetail,
   onGoToBudgets,
+  onGoToStats,
   onGoToTransfer,
   onGoToRecurring,
   onGoToTemplates,
@@ -339,16 +341,89 @@ const DashboardComponent = ({
   // 近 6 个月总资产趋势（用于 sparkline，仅 accounts/transactions 变化时重算）
   const assetsTrend = useMemo(() => getMonthlyAssetsTrend(6), [getMonthlyAssetsTrend, accounts, transactions]);
 
+  // ─── Booky 财务秘书：洞察引擎 + 日常小秘书 ───
+  // 1) 结构化洞察（引擎输出最多取前 1 条高优先级）
+  const currentMonthStart = useMemo(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  }, []);
+  const monthTransactions = useMemo(
+    () => transactions.filter((tx) => new Date(tx.createdAt) >= currentMonthStart),
+    [transactions, currentMonthStart],
+  );
+  const bookyInsights: Insight[] = useMemo(
+    () => generateInsights({
+      currentMonthTransactions: monthTransactions,
+      allTransactions: transactions,
+      budgets: budgets.map((b) => ({ ...b })),
+      categories,
+    }),
+    [monthTransactions, transactions, budgets, categories],
+  );
+  // 只拿第一条（danger > warning > info 自然优先级，引擎内部已按 severity 顺序输出）
+  const topInsight: Insight | null = bookyInsights.length > 0 ? bookyInsights[0] : null;
+
+  // 2) 日常小秘书：无洞察时的兜底文案（记账坚持天数 / 储蓄率 / 今日 vs 昨日）
+  const bookyDailyBrief = useMemo(() => {
+    if (transactions.length === 0) return null;
+
+    // 连续记账天数（从今天往回数，中间不能断）
+    const dateKeys = new Set(transactions.map((tx) => toDateKey(new Date(tx.createdAt))));
+    let streak = 0;
+    const cursor = new Date();
+    while (dateKeys.has(toDateKey(cursor))) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    // 本月储蓄率 = 储蓄额 / 收入（收入为 0 跳过）
+    const monthIncoming = monthTransactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const monthOutgoing = monthTransactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const saved = monthIncoming - monthOutgoing;
+    const savingsRate = monthIncoming > 0 ? Math.round((saved / monthIncoming) * 100) : null;
+
+    // 今日 vs 昨日支出
+    const todayKey = toDateKey(new Date());
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayKey = toDateKey(yesterday);
+    const todaySpent = transactions
+      .filter((t) => t.type === 'expense' && toDateKey(new Date(t.createdAt)) === todayKey)
+      .reduce((s, t) => s + t.amount, 0);
+    const yesterdaySpent = transactions
+      .filter((t) => t.type === 'expense' && toDateKey(new Date(t.createdAt)) === yesterdayKey)
+      .reduce((s, t) => s + t.amount, 0);
+
+    return { streak, saved, savingsRate, todaySpent, yesterdaySpent };
+  }, [transactions, monthTransactions]);
+
   const [smartInput, setSmartInput] = useState('');
   const smartInputRef = useRef<HTMLInputElement>(null);
 
-  // Booky 助手：形象等级 + 保存成功庆祝
+  // Booky 助手：形象等级 + 保存成功庆祝 + 输入框聚焦联动 + 卖萌
   const mascotLevel = useMemo(() => getModelProgress().level, [transactions]);
   const [bookyCheer, setBookyCheer] = useState(false);
   const [cheerLine, setCheerLine] = useState(0);
   const cheerTimerRef = useRef<number | null>(null);
   useEffect(() => () => {
     if (cheerTimerRef.current) window.clearTimeout(cheerTimerRef.current);
+  }, []);
+
+  // 输入框聚焦：Booky 从放松变"认真听讲"
+  const [inputFocused, setInputFocused] = useState(false);
+
+  // 点击 Booky 卖萌：随机蹦一下 + 随机卖萌话
+  const [bookyPoke, setBookyPoke] = useState(false);
+  const [pokeLine, setPokeLine] = useState(0);
+  const pokeTimerRef = useRef<number | null>(null);
+  const handlePokeBooky = useCallback(() => {
+    setPokeLine(Math.floor(Math.random() * 4));
+    setBookyPoke(true);
+    if (pokeTimerRef.current) window.clearTimeout(pokeTimerRef.current);
+    pokeTimerRef.current = window.setTimeout(() => setBookyPoke(false), 900);
+  }, []);
+  useEffect(() => () => {
+    if (pokeTimerRef.current) window.clearTimeout(pokeTimerRef.current);
   }, []);
 
   // 历史备注前缀补全候选（250ms 防抖，最多 5 条；无候选不显示）
@@ -694,38 +769,127 @@ const DashboardComponent = ({
   const quickToolsLayout: '1x4' | '2x2' = quickToolsLayoutRaw === '2x2' ? '2x2' : '1x4';
 
   // 快速记账卡片（智能输入 + 预览），作为可排序卡片渲染
+  // ── Booky 财务秘书：分析条（优先洞察 > 日常小秘书 > 兜底 idle） ──
+  // 当输入框激活 / 交互状态时，秘书条让位于交互状态语
+  const isInteracting = bookyCheer || bookyPoke || !!smartInput.trim() || inputFocused;
+
+  // 把 Insight title/description 合成为一条短句（UI 只显示一行）
+  const insightBrief = useMemo(() => {
+    if (!topInsight) return null;
+    return t(topInsight.titleKey, topInsight.titleParams) +
+      (topInsight.descriptionKey ? ' — ' + t(topInsight.descriptionKey, topInsight.descriptionParams) : '');
+  }, [topInsight, t]);
+
+  // 日常小秘书（引擎没东西时的兜底）
+  const dailyBrief = useMemo(() => {
+    const d = bookyDailyBrief;
+    if (!d) return null;
+    // 优先级：坚持天数 ≥ 储蓄率 ≥ 今日对比
+    if (d.streak >= 3) return t('dashboard.booky.dailyStreak', { days: d.streak });
+    if (d.savingsRate !== null && d.savingsRate < 0) {
+      return t('dashboard.booky.dailyOverspent', { rate: Math.abs(d.savingsRate) });
+    }
+    if (d.savingsRate !== null && d.savingsRate >= 20) {
+      return t('dashboard.booky.dailySaved', { rate: d.savingsRate, amount: formatCurrencyShort(d.saved) });
+    }
+    if (d.todaySpent > d.yesterdaySpent * 1.6 && d.yesterdaySpent > 0) {
+      return t('dashboard.booky.dailyUp', {
+        amount: formatCurrencyShort(d.todaySpent),
+        diff: formatCurrencyShort(d.todaySpent - d.yesterdaySpent),
+      });
+    }
+    return null;
+  }, [bookyDailyBrief, t]);
+
+  // 最终秘书条文本 + 严重度
+  const secretaryLine = insightBrief ?? dailyBrief ?? bookyIdleLine;
+  const secretarySeverity = topInsight?.severity ?? ('info' as const);
+
   const renderQuickRecord = () => (
     <div className="px-4 mt-3">
-      <div className="card overflow-visible p-3.5">
-        {/* Booky 助手：形象 + 状态提示 */}
-        <div className="flex items-center gap-2.5 mb-3">
-          <div
-            className="relative flex-shrink-0 rounded-button flex items-center justify-center"
-            style={{ width: 44, height: 44, background: 'var(--primary-soft)' }}
+      <div className="card booky-secretary-card overflow-visible p-4">
+        {/* 左：Booky 站立形象（放大到 64px + 底座阴影） */}
+        <div className="flex gap-3.5">
+          <button
+            type="button"
+            onClick={handlePokeBooky}
+            aria-label={t('dashboard.booky.pokeMe')}
+            className={`booky-avatar-wrapper relative flex-shrink-0 ${inputFocused ? 'is-attentive' : ''} ${bookyPoke ? 'is-hop' : ''}`}
+            style={{ width: 64, height: 72, cursor: 'pointer' }}
           >
-            <div className={bookyCheer ? 'mascot-celebrate' : ''}>
-              <AiMascot
-                level={mascotLevel}
-                size={40}
-                blink
-                limbs
-                animated={!bookyCheer}
-                mood={bookyCheer || (preview && preview.amount) ? 'happy' : 'auto'}
-              />
+            {/* 底座椭圆阴影 */}
+            <span
+              className="absolute left-1/2 -translate-x-1/2 rounded-full"
+              style={{
+                bottom: 2,
+                width: 42,
+                height: 7,
+                background: 'radial-gradient(ellipse, rgba(46,62,102,0.18) 0%, rgba(46,62,102,0) 70%)',
+              }}
+            />
+            {/* 主色软底座（承接形象） */}
+            <span
+              className="absolute left-1/2 -translate-x-1/2 rounded-button"
+              style={{
+                bottom: 6,
+                width: 46,
+                height: 10,
+                background: 'var(--primary-soft)',
+                zIndex: 0,
+              }}
+            />
+            <div className="relative z-10" style={{ marginTop: 0 }}>
+              <div className={bookyCheer ? 'mascot-celebrate' : ''}>
+                <AiMascot
+                  level={mascotLevel}
+                  size={60}
+                  blink
+                  limbs
+                  animated={!bookyCheer}
+                  attentive={inputFocused || !!smartInput.trim()}
+                  hop={bookyPoke}
+                  mood={
+                    bookyCheer
+                      ? 'happy'
+                      : preview && preview.amount
+                        ? (preview.confidence < 0.55 ? 'worried' : 'happy')
+                        : bookyThinking
+                          ? 'thinking'
+                          : (topInsight?.severity === 'danger' ||
+                             (bookyDailyBrief?.savingsRate !== null && bookyDailyBrief.savingsRate < 0))
+                            ? 'worried'
+                            : 'auto'
+                  }
+                />
+              </div>
             </div>
             {/* 保存成功时冒出爱心 */}
             {bookyCheer &&
               [0, 1, 2].map((i) => (
                 <Heart
                   key={i}
-                  size={10}
+                  size={11}
                   fill="#FF7A9C"
                   className="mascot-heart absolute pointer-events-none"
-                  style={{ left: 4 + i * 12, top: 1, color: '#FF7A9C', animationDelay: `${i * 0.08}s` }}
+                  style={{ left: 14 + i * 14, top: 4, color: '#FF7A9C', animationDelay: `${i * 0.08}s` }}
                 />
               ))}
-          </div>
-          <div className="flex-1 min-w-0">
+            {/* 卖萌时冒出小星花 */}
+            {bookyPoke &&
+              [0, 1].map((i) => (
+                <span
+                  key={i}
+                  className="mascot-heart absolute pointer-events-none text-[12px] font-bold"
+                  style={{ left: 18 + i * 18, top: 0, color: '#E7B34A', animationDelay: `${i * 0.06}s` }}
+                >
+                  ✦
+                </span>
+              ))}
+          </button>
+
+          {/* 右：名称 + 秘书分析 + 输入 */}
+          <div className="flex-1 min-w-0 flex flex-col gap-2.5">
+            {/* Name + Level chip */}
             <div className="flex items-center gap-1.5">
               <p className="font-semibold text-sm" style={{ color: 'var(--ink)' }}>Booky</p>
               <span
@@ -735,20 +899,69 @@ const DashboardComponent = ({
                 {t(`settings.data.learn.levels.${mascotLevel}`)}
               </span>
             </div>
-            <p className="text-xs mt-0.5 leading-snug" style={{ color: 'var(--ink-2)', minHeight: 16 }}>
-              {bookyCheer
-                ? t(`dashboard.booky.cheer${cheerLine + 1}`)
-                : smartInput.trim()
-                  ? bookyThinking
-                    ? t('dashboard.booky.thinking')
-                    : t('dashboard.booky.ready')
-                  : bookyIdleLine}
-            </p>
+
+            {/* 秘书分析条（交互时让位给状态语） */}
+            {!isInteracting && (
+              <div
+                className="booky-secretary-line flex items-start gap-1.5 px-2.5 py-1.5 rounded-button animate-fade-in"
+                style={{
+                  background: secretarySeverity === 'danger'
+                    ? 'var(--expense-soft)'
+                    : secretarySeverity === 'warning'
+                      ? 'rgba(231, 179, 74, 0.14)'
+                      : 'var(--paper-deep)',
+                  border: '1px solid var(--line)',
+                  cursor: topInsight ? 'pointer' : 'default',
+                }}
+                onClick={() => {
+                  if (!topInsight) return;
+                  // 按洞察类型跳转到合适页面
+                  const type = topInsight.payload?.type ?? topInsight.type;
+                  if (type === 'budget_overrun' || type === 'budget_warning') onGoToBudgets?.();
+                  else onGoToStats?.();
+                }}
+                role={topInsight ? 'button' : undefined}
+                aria-label={secretaryLine}
+              >
+                {/* 严重度小彩点 */}
+                <span
+                  className="flex-shrink-0 mt-1 rounded-full"
+                  style={{
+                    width: 6, height: 6,
+                    background: secretarySeverity === 'danger'
+                      ? 'var(--expense)'
+                      : secretarySeverity === 'warning'
+                        ? '#E7B34A'
+                        : 'var(--primary)',
+                  }}
+                />
+                <p className="text-xs leading-snug flex-1" style={{ color: 'var(--ink)', minHeight: 16 }}>
+                  {secretaryLine}
+                </p>
+              </div>
+            )}
+
+            {/* 交互状态语（输入/保存/卖萌时） */}
+            {isInteracting && (
+              <p className="booky-idle-line text-xs leading-snug" style={{ color: 'var(--ink-2)', minHeight: 16 }}>
+                {bookyCheer
+                  ? t(`dashboard.booky.cheer${cheerLine + 1}`)
+                  : bookyPoke
+                    ? t(`dashboard.booky.poke${pokeLine + 1}`)
+                    : smartInput.trim()
+                      ? bookyThinking
+                        ? t('dashboard.booky.thinking')
+                        : preview && preview.confidence < 0.55
+                          ? t('dashboard.booky.lowConfidence')
+                          : t('dashboard.booky.ready')
+                      : bookyIdleLine}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* 智能输入（含历史备注补全候选与语音入口） */}
-        <div ref={smartAreaRef}>
+        {/* 智能输入（含历史备注补全候选） */}
+        <div ref={smartAreaRef} className="mt-3">
           <div className="booky-composer flex items-center gap-2 rounded-button px-2.5 py-2 transition-all">
             <Sparkles size={15} className="flex-shrink-0" style={{ color: 'var(--primary)' }} />
             <input
@@ -756,6 +969,8 @@ const DashboardComponent = ({
               type="text"
               value={smartInput}
               onChange={(e) => setSmartInput(e.target.value)}
+              onFocus={() => setInputFocused(true)}
+              onBlur={() => setInputFocused(false)}
               onKeyPress={(e) => { if (e.key === 'Enter') handleSmartSubmit(); }}
               placeholder={t('dashboard.booky.placeholder')}
               className="flex-1 min-w-0 bg-transparent outline-none text-sm py-1.5"
@@ -811,9 +1026,9 @@ const DashboardComponent = ({
             className="relative rounded-button px-2.5 py-2.5 mt-3 animate-stagger-in"
             style={{ background: 'var(--paper-deep)', border: '1px solid var(--line)' }}
           >
-            {/* 指向 Booky 的小尾巴，强化"助手回复"的感觉 */}
+            {/* 指向 Booky 的小尾巴（位置调整：现在 Booky 在左侧中部） */}
             <span
-              className="absolute w-2.5 h-2.5 -top-1.5 left-4"
+              className="absolute w-2.5 h-2.5 -top-1.5 left-5"
               style={{
                 transform: 'rotate(45deg)',
                 background: 'var(--paper-deep)',

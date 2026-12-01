@@ -134,10 +134,20 @@
       "idleBusy": "今天已经记了 {{count}} 笔，真勤快！",
       "thinking": "让我想想…",
       "ready": "我理解成这样，对吗？",
+      "lowConfidence": "嗯…这个我不太确定，要不要再看看？",
       "confidence": "识别 {{value}}%",
       "cheer1": "记好啦，真棒！",
       "cheer2": "又记下一笔，继续加油～",
-      "cheer3": "这一笔我记住啦！"
+      "cheer3": "这一笔我记住啦！",
+      "pokeMe": "点一下 Booky",
+      "poke1": "嘿嘿被你戳到啦～",
+      "poke2": "再戳我可要生气咯！",
+      "poke3": "哎呀，好痒好痒～",
+      "poke4": "别玩啦，来记账嘛！",
+      "dailyStreak": "已连续记账 {{days}} 天，好坚持！",
+      "dailyOverspent": "本月支出比收入多了 {{rate}}%，注意啦",
+      "dailySaved": "本月储蓄率 {{rate}}%，已攒下 {{amount}}",
+      "dailyUp": "今天已花 {{amount}}，比昨天多 {{diff}}"
     }
   },
   "record": {
