@@ -418,9 +418,14 @@ const DashboardComponent = ({
   const pokeTimerRef = useRef<number | null>(null);
   const handlePokeBooky = useCallback(() => {
     setPokeLine(Math.floor(Math.random() * 4));
-    setBookyPoke(true);
+    // 先 false 再 true — 确保连续点击也能重放 CSS 动画
+    setBookyPoke(false);
     if (pokeTimerRef.current) window.clearTimeout(pokeTimerRef.current);
-    pokeTimerRef.current = window.setTimeout(() => setBookyPoke(false), 900);
+    // hop CSS 动画 0.55s — 精确同步，结束立即移除 class 让 masoct-pulse 持续呼吸接棒
+    pokeTimerRef.current = window.setTimeout(() => {
+      setBookyPoke(true);
+      pokeTimerRef.current = window.setTimeout(() => setBookyPoke(false), 560);
+    }, 10);
   }, []);
   useEffect(() => () => {
     if (pokeTimerRef.current) window.clearTimeout(pokeTimerRef.current);
@@ -807,217 +812,197 @@ const DashboardComponent = ({
 
   const renderQuickRecord = () => (
     <div className="px-4 mt-3">
-      <div className="card booky-secretary-card overflow-visible p-4">
-        {/* 左：Booky 站立形象（放大到 64px + 底座阴影） */}
-        <div className="flex gap-3.5">
-          <button
-            type="button"
-            onClick={handlePokeBooky}
-            aria-label={t('dashboard.booky.pokeMe')}
-            className={`booky-avatar-wrapper relative flex-shrink-0 ${inputFocused ? 'is-attentive' : ''} ${bookyPoke ? 'is-hop' : ''}`}
-            style={{ width: 64, height: 72, cursor: 'pointer' }}
-          >
-            {/* 底座椭圆阴影 */}
-            <span
-              className="absolute left-1/2 -translate-x-1/2 rounded-full"
-              style={{
-                bottom: 2,
-                width: 42,
-                height: 7,
-                background: 'radial-gradient(ellipse, rgba(46,62,102,0.18) 0%, rgba(46,62,102,0) 70%)',
-              }}
-            />
-            {/* 主色软底座（承接形象） */}
-            <span
-              className="absolute left-1/2 -translate-x-1/2 rounded-button"
-              style={{
-                bottom: 6,
-                width: 46,
-                height: 10,
-                background: 'var(--primary-soft)',
-                zIndex: 0,
-              }}
-            />
-            <div className="relative z-10" style={{ marginTop: 0 }}>
-              <div className={bookyCheer ? 'mascot-celebrate' : ''}>
-                <AiMascot
-                  level={mascotLevel}
-                  size={60}
-                  blink
-                  limbs
-                  animated={!bookyCheer}
-                  attentive={inputFocused || !!smartInput.trim()}
-                  hop={bookyPoke}
-                  mood={
-                    bookyCheer
-                      ? 'happy'
-                      : preview && preview.amount
-                        ? (preview.confidence < 0.55 ? 'worried' : 'happy')
-                        : bookyThinking
-                          ? 'thinking'
-                          : (topInsight?.severity === 'danger' ||
-                             (bookyDailyBrief?.savingsRate !== null && bookyDailyBrief.savingsRate < 0))
-                            ? 'worried'
-                            : 'auto'
-                  }
-                />
-              </div>
-            </div>
-            {/* 保存成功时冒出爱心 */}
-            {bookyCheer &&
-              [0, 1, 2].map((i) => (
-                <Heart
-                  key={i}
-                  size={11}
-                  fill="#FF7A9C"
-                  className="mascot-heart absolute pointer-events-none"
-                  style={{ left: 14 + i * 14, top: 4, color: '#FF7A9C', animationDelay: `${i * 0.08}s` }}
-                />
-              ))}
-            {/* 卖萌时冒出小星花 */}
-            {bookyPoke &&
-              [0, 1].map((i) => (
-                <span
-                  key={i}
-                  className="mascot-heart absolute pointer-events-none text-[12px] font-bold"
-                  style={{ left: 18 + i * 18, top: 0, color: '#E7B34A', animationDelay: `${i * 0.06}s` }}
-                >
-                  ✦
-                </span>
-              ))}
-          </button>
-
-          {/* 右：名称 + 秘书分析 + 输入 */}
-          <div className="flex-1 min-w-0 flex flex-col gap-2.5">
-            {/* Name + Level chip */}
-            <div className="flex items-center gap-1.5">
+      <div className="card overflow-visible p-4">
+        {/* 整体：左栏（name+orb 上下排） + 右栏（秘书条+输入 上下排）*/}
+        <div className="flex gap-3 items-start">
+          {/* 左栏：Name 在上 + Orb 在下（orb 稍微往下靠）*/}
+          <div className="flex flex-col items-center gap-2 flex-shrink-0">
+            {/* Name + Level chip（竖排居中，和 orb 对齐）*/}
+            <div className="flex flex-col items-center gap-0.5">
               <p className="font-semibold text-sm" style={{ color: 'var(--ink)' }}>Booky</p>
               <span
-                className="text-[10px] px-1.5 py-0.5 rounded-full flex-shrink-0"
+                className="text-[10px] px-1.5 py-0.5 rounded-full"
                 style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }}
               >
                 {t(`settings.data.learn.levels.${mascotLevel}`)}
               </span>
             </div>
 
-            {/* 秘书分析条（交互时让位给状态语） */}
-            {!isInteracting && (
-              <div
-                className="booky-secretary-line flex items-start gap-1.5 px-2.5 py-1.5 rounded-button animate-fade-in"
-                style={{
-                  background: secretarySeverity === 'danger'
-                    ? 'var(--expense-soft)'
-                    : secretarySeverity === 'warning'
-                      ? 'rgba(231, 179, 74, 0.14)'
-                      : 'var(--paper-deep)',
-                  border: '1px solid var(--line)',
-                  cursor: topInsight ? 'pointer' : 'default',
-                }}
-                onClick={() => {
-                  if (!topInsight) return;
-                  // 按洞察类型跳转到合适页面
-                  const type = topInsight.payload?.type ?? topInsight.type;
-                  if (type === 'budget_overrun' || type === 'budget_warning') onGoToBudgets?.();
-                  else onGoToStats?.();
-                }}
-                role={topInsight ? 'button' : undefined}
-                aria-label={secretaryLine}
-              >
-                {/* 严重度小彩点 */}
-                <span
-                  className="flex-shrink-0 mt-1 rounded-full"
-                  style={{
-                    width: 6, height: 6,
-                    background: secretarySeverity === 'danger'
-                      ? 'var(--expense)'
-                      : secretarySeverity === 'warning'
-                        ? '#E7B34A'
-                        : 'var(--primary)',
-                  }}
-                />
-                <p className="text-xs leading-snug flex-1" style={{ color: 'var(--ink)', minHeight: 16 }}>
-                  {secretaryLine}
-                </p>
-              </div>
-            )}
-
-            {/* 交互状态语（输入/保存/卖萌时） */}
-            {isInteracting && (
-              <p className="booky-idle-line text-xs leading-snug" style={{ color: 'var(--ink-2)', minHeight: 16 }}>
-                {bookyCheer
-                  ? t(`dashboard.booky.cheer${cheerLine + 1}`)
-                  : bookyPoke
-                    ? t(`dashboard.booky.poke${pokeLine + 1}`)
-                    : smartInput.trim()
-                      ? bookyThinking
-                        ? t('dashboard.booky.thinking')
-                        : preview && preview.confidence < 0.55
-                          ? t('dashboard.booky.lowConfidence')
-                          : t('dashboard.booky.ready')
-                      : bookyIdleLine}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* 智能输入（含历史备注补全候选） */}
-        <div ref={smartAreaRef} className="mt-3">
-          <div className="booky-composer flex items-center gap-2 rounded-button px-2.5 py-2 transition-all">
-            <Sparkles size={15} className="flex-shrink-0" style={{ color: 'var(--primary)' }} />
-            <input
-              ref={smartInputRef}
-              type="text"
-              value={smartInput}
-              onChange={(e) => setSmartInput(e.target.value)}
-              onFocus={() => setInputFocused(true)}
-              onBlur={() => setInputFocused(false)}
-              onKeyPress={(e) => { if (e.key === 'Enter') handleSmartSubmit(); }}
-              placeholder={t('dashboard.booky.placeholder')}
-              className="flex-1 min-w-0 bg-transparent outline-none text-sm py-1.5"
-              style={{ color: 'var(--ink)' }}
-              role="combobox"
-              aria-autocomplete="list"
-              aria-expanded={suggestionsOpen}
-              aria-controls="smart-suggestion-list"
-            />
+            {/* Orb 按钮 — 点击卖萌 */}
             <button
-              onClick={() => handleSmartSubmit()}
-              aria-label={t('dashboard.save')}
-              className="w-8 h-8 rounded-full flex items-center justify-center transition-all flex-shrink-0"
-              style={
-                smartInput.trim()
-                  ? { background: 'var(--primary)', color: '#fff' }
-                  : { background: 'var(--paper-deep)', color: 'var(--ink-2)' }
-              }
+              type="button"
+              onClick={handlePokeBooky}
+              aria-label={t('dashboard.booky.pokeMe')}
+              className={`booky-avatar-wrapper relative ${inputFocused ? 'is-attentive' : ''}`}
+              style={{ width: 60, height: 60, cursor: 'pointer' }}
             >
-              <Send size={15} />
+              <AiMascot
+                level={mascotLevel}
+                size={60}
+                animated
+                celebrate={bookyCheer}
+                attentive={inputFocused || !!smartInput.trim()}
+                hop={bookyPoke}
+                mood={
+                  bookyCheer
+                    ? 'happy'
+                    : preview && preview.amount
+                      ? (preview.confidence < 0.55 ? 'worried' : 'happy')
+                      : bookyThinking
+                        ? 'thinking'
+                        : (topInsight?.severity === 'danger' ||
+                           (bookyDailyBrief?.savingsRate !== null && bookyDailyBrief.savingsRate < 0))
+                          ? 'worried'
+                          : 'auto'
+                }
+              />
+              {/* 保存成功时冒出爱心 */}
+              {bookyCheer &&
+                [0, 1, 2].map((i) => (
+                  <Heart
+                    key={i}
+                    size={11}
+                    fill="#FF7A9C"
+                    className="mascot-heart absolute pointer-events-none"
+                    style={{ left: 14 + i * 14, top: 6, color: '#FF7A9C', animationDelay: `${i * 0.08}s` }}
+                  />
+                ))}
+              {/* 卖萌时冒出小星花 */}
+              {bookyPoke &&
+                [0, 1].map((i) => (
+                  <span
+                    key={i}
+                    className="mascot-heart absolute pointer-events-none text-[12px] font-bold"
+                    style={{ left: 18 + i * 18, top: 2, color: '#E7B34A', animationDelay: `${i * 0.06}s` }}
+                  >
+                    ✦
+                  </span>
+                ))}
             </button>
           </div>
 
-          {/* 历史备注前缀补全候选 */}
-          {suggestionsOpen && suggestions.length > 0 && (
-            <div
-              id="smart-suggestion-list"
-              role="listbox"
-              className="mt-1.5 rounded-button overflow-hidden animate-fade-in divide-y divide-[color:var(--line)]"
-              style={{ background: 'var(--card)', border: '1px solid var(--line)', boxShadow: 'var(--shadow-card)' }}
-            >
-              {suggestions.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  role="option"
-                  aria-selected={false}
-                  onClick={() => pickSuggestion(s)}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 text-sm text-left transition-colors card-press hover:brightness-95"
-                  style={{ color: 'var(--ink)' }}
+          {/* 右栏：秘书条/状态语 + 输入 */}
+          <div className="flex-1 min-w-0 flex flex-col gap-2 pt-6">
+
+            {/* 固定高度容器 — 秘书条和状态语切换不跳动输入框 */}
+            <div className="min-h-[36px] flex items-stretch">
+              {/* 秘书分析条（空闲时显示，交互时让位给状态语） */}
+              {!isInteracting && (
+                <div
+                  className="booky-secretary-line flex items-center gap-1.5 px-2.5 py-1 rounded-button animate-fade-in flex-1"
+                  style={{
+                    background: secretarySeverity === 'danger'
+                      ? 'var(--expense-soft)'
+                      : secretarySeverity === 'warning'
+                        ? 'rgba(231, 179, 74, 0.14)'
+                        : 'var(--paper-deep)',
+                    border: '1px solid var(--line)',
+                    cursor: topInsight ? 'pointer' : 'default',
+                  }}
+                  onClick={() => {
+                    if (!topInsight) return;
+                    const type = topInsight.payload?.type ?? topInsight.type;
+                    if (type === 'budget_overrun' || type === 'budget_warning') onGoToBudgets?.();
+                    else onGoToStats?.();
+                  }}
+                  role={topInsight ? 'button' : undefined}
+                  aria-label={secretaryLine}
                 >
-                  <History size={14} className="flex-shrink-0" style={{ color: 'var(--ink-2)' }} />
-                  <span className="truncate">{s}</span>
-                </button>
-              ))}
+                  <span
+                    className="flex-shrink-0 rounded-full"
+                    style={{
+                      width: 6, height: 6,
+                      background: secretarySeverity === 'danger'
+                        ? 'var(--expense)'
+                        : secretarySeverity === 'warning'
+                          ? '#E7B34A'
+                          : 'var(--primary)',
+                    }}
+                  />
+                  <p className="text-xs leading-snug truncate" style={{ color: 'var(--ink)' }}>
+                    {secretaryLine}
+                  </p>
+                </div>
+              )}
+
+              {/* 交互状态语（输入/保存/卖萌时） */}
+              {isInteracting && (
+                <p className="booky-idle-line text-xs leading-snug self-center flex-1" style={{ color: 'var(--ink-2)' }}>
+                  {bookyCheer
+                    ? t(`dashboard.booky.cheer${cheerLine + 1}`)
+                    : bookyPoke
+                      ? t(`dashboard.booky.poke${pokeLine + 1}`)
+                      : smartInput.trim()
+                        ? bookyThinking
+                          ? t('dashboard.booky.thinking')
+                          : preview && preview.confidence < 0.55
+                            ? t('dashboard.booky.lowConfidence')
+                            : t('dashboard.booky.ready')
+                        : bookyIdleLine}
+                </p>
+              )}
             </div>
-          )}
+
+            {/* 智能输入 */}
+            <div ref={smartAreaRef}>
+              <div className="booky-composer flex items-center gap-2 rounded-button px-2.5 py-2 transition-all">
+                <Sparkles size={15} className="flex-shrink-0" style={{ color: 'var(--primary)' }} />
+                <input
+                  ref={smartInputRef}
+                  type="text"
+                  value={smartInput}
+                  onChange={(e) => setSmartInput(e.target.value)}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onKeyPress={(e) => { if (e.key === 'Enter') handleSmartSubmit(); }}
+                  placeholder={t('dashboard.booky.placeholder')}
+                  className="flex-1 min-w-0 bg-transparent outline-none text-sm py-1.5"
+                  style={{ color: 'var(--ink)' }}
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={suggestionsOpen}
+                  aria-controls="smart-suggestion-list"
+                />
+                <button
+                  onClick={() => handleSmartSubmit()}
+                  aria-label={t('dashboard.save')}
+                  className="w-8 h-8 rounded-full flex items-center justify-center transition-all flex-shrink-0"
+                  style={
+                    smartInput.trim()
+                      ? { background: 'var(--primary)', color: '#fff' }
+                      : { background: 'var(--paper-deep)', color: 'var(--ink-2)' }
+                  }
+                >
+                  <Send size={15} />
+                </button>
+              </div>
+
+              {/* 历史备注前缀补全候选 */}
+              {suggestionsOpen && suggestions.length > 0 && (
+                <div
+                  id="smart-suggestion-list"
+                  role="listbox"
+                  className="mt-1.5 rounded-button overflow-hidden animate-fade-in divide-y divide-[color:var(--line)]"
+                  style={{ background: 'var(--card)', border: '1px solid var(--line)', boxShadow: 'var(--shadow-card)' }}
+                >
+                  {suggestions.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      onClick={() => pickSuggestion(s)}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 text-sm text-left transition-colors card-press hover:brightness-95"
+                      style={{ color: 'var(--ink)' }}
+                    >
+                      <History size={14} className="flex-shrink-0" style={{ color: 'var(--ink-2)' }} />
+                      <span className="truncate">{s}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* 智能解析预览：助手回复气泡 */}
