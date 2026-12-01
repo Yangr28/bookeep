@@ -556,7 +556,7 @@ export default function App() {
         }
       });
     };
-    const timer = setTimeout(attemptCheck, 1500);
+    const timer = setTimeout(attemptCheck, 300);
     return () => {
       clearTimeout(timer);
       if (retryTimer) clearTimeout(retryTimer);
