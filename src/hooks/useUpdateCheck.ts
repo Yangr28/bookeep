@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PluginListenerHandle } from '@capacitor/core';
 import AppUpdate from '../plugins/appUpdate';
 import {
@@ -122,6 +122,87 @@ export function useUpdateCheck() {
     AppUpdate.markReady().catch(() => {
       // Web 环境或插件不可用时忽略
     });
+  }, []);
+
+  /**
+   * App 启动恢复未完成的下载：
+   * 原生层已保留 .part 残档（cacheDir/downloads/），
+   * 重新调 downloadHotUpdate / downloadApk 会带 Range 头自动续传。
+   * 这里启动时先 checkForUpdate 拿最新的镜像候选 URL，再拉起续传。
+   */
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const info = await AppUpdate.queryPendingDownload();
+        if (cancelled || !info.found || !info.kind || !info.version) return;
+        // 用版本号对比：当前热更新版本已经是这个 → 不用续传（可能是上次下载完激活后被回滚/重启）
+        try {
+          const vi = await AppUpdate.getVersionInfo();
+          if (vi.hotVersion === info.version || vi.webVersion === info.version) return;
+        } catch {
+          // getVersionInfo 失败忽略（旧基座可能不支持）
+        }
+        if (cancelled) return;
+
+        // 拿最新更新元数据，拿到正确的 URL + 镜像候选
+        const latest = await checkForUpdate();
+        if (cancelled) return;
+
+        // 版本号不匹配说明：下载时是 vA，现在 GitHub 已经发布 vB
+        // 这种情况别用 vB 的 URL 续 vA 的残档（文件内容不同 → 白屏）
+        // 策略：让原生层自己重新下载 vB（它会删旧 .part 因为文件名不同）
+        let url: string | undefined;
+        let versionToDownload = info.version;
+        if (info.kind === 'hot') {
+          if (latest.type === 'hot' && latest.hotUrl) {
+            url = latest.hotUrl;
+            if (latest.version !== info.version) versionToDownload = latest.version;
+          } else return; // 没有对应更新 → 跳过
+        } else {
+          if (latest.apkUrl) {
+            url = latest.apkUrl;
+            if (latest.version !== info.version) versionToDownload = latest.version;
+          } else return;
+        }
+
+        // 恢复 UI 状态 + 拉起续传
+        setAvailable(latest);
+        setFlow({ phase: 'downloading', kind: info.kind, percent: 0, error: '' });
+
+        let listener: PluginListenerHandle | undefined;
+        try {
+          listener = await AppUpdate.addListener('downloadProgress', (p) => {
+            if (p.kind === info.kind) {
+              setFlow((prev) =>
+                prev.phase === 'downloading' ? { ...prev, percent: p.percent } : prev,
+              );
+            }
+          });
+          if (info.kind === 'hot') {
+            const candidates = getDownloadCandidates(url);
+            await AppUpdate.downloadHotUpdate({ url, urls: candidates, version: versionToDownload });
+            await AppUpdate.activateHotUpdate({ version: versionToDownload });
+          } else {
+            const candidates = getDownloadCandidates(url);
+            await AppUpdate.downloadApk({ url, urls: candidates, version: versionToDownload });
+            await AppUpdate.installApk();
+          }
+        } catch (e) {
+          if (!cancelled) {
+            const msg = e instanceof Error ? e.message : '续传失败，请重试';
+            setFlow({ phase: 'error', kind: info.kind!, percent: 0, error: msg });
+          }
+        } finally {
+          listener?.remove();
+        }
+      } catch {
+        // 查询/检查失败 — 静默跳过，不影响正常启动流程
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   /**

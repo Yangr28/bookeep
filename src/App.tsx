@@ -543,7 +543,8 @@ export default function App() {
     }
   }, [generateRecurringTransactions, addTransaction, showToast, t]);
 
-  // 启动解锁后延迟自动检查更新（5 分钟节流；api.github.com 国内不稳定，失败自动重试 3 次）
+  // 启动解锁后延迟自动检查更新（api.github.com 国内不稳定，失败自动重试 2 次）
+  // 每次启动都检查，跳过用户已"忽略此版本"的版本
   useEffect(() => {
     if (!appUnlocked) return;
     let retries = 0;

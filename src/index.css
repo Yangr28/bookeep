@@ -581,26 +581,6 @@ summary:focus-visible {
 }
 .animate-empty-float { animation: empty-float 3s ease-in-out infinite; }
 
-/* AI 形象轻微呼吸浮动 */
-@keyframes mascot-float {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-2.5px) rotate(-1.5deg); }
-}
-.mascot-float { animation: mascot-float 3.6s ease-in-out infinite; }
-
-/* === 悬浮宠物 Booky：眨眼 / 蹦跳 / 睡姿 / 庆祝 / 光影 / 粒子 === */
-/* 眨眼：多数时间睁开，短暂压扁眼睛 */
-@keyframes mascot-blink {
-  0%, 90%, 100% { transform: scaleY(1); }
-  93% { transform: scaleY(0.12); }
-  96% { transform: scaleY(1); }
-}
-.mascot-eyes-blink {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mascot-blink 5.2s ease-in-out infinite;
-}
-
 /* Booky 对话输入胶囊：聚焦时描边 + 柔光 */
 .booky-composer {
   background: var(--paper);
@@ -618,91 +598,6 @@ summary:focus-visible {
   100% { opacity: 0; transform: translateY(-40px) scale(1.15); }
 }
 .mascot-heart { animation: mascot-heart 0.95s ease-out forwards; }
-
-/* === Booky v5.5.2 新增动画 === */
-
-/* 空闲时身体左右微摆（幅度小，不抢注意力） */
-@keyframes mascot-sway {
-  0%, 100% { transform: rotate(-1.2deg) translateY(0); }
-  50%      { transform: rotate(1.2deg)  translateY(0); }
-}
-.mascot-idle-sway {
-  animation: mascot-sway 4.8s ease-in-out infinite;
-}
-
-/* 思考时书本微歪 + 整体抖动 */
-@keyframes mascot-tilt-shake {
-  0%, 100% { transform: rotate(-2deg); }
-  25%      { transform: rotate(2deg); }
-  50%      { transform: rotate(-1.5deg); }
-  75%      { transform: rotate(1.5deg); }
-}
-.mascot-tilt { animation: mascot-tilt-shake 1.4s ease-in-out infinite; }
-
-/* 思考时眼睛暂停眨眼（保持一只眯一只睁的 pose）—— 只保留固定姿态，不做时间驱动动画 */
-.mascot-eye-think {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-/* 被戳一下的 wink：左眼快速闭一下 */
-@keyframes mascot-wink {
-  0%, 40%, 100% { transform: scaleY(1); }
-  48%, 56%      { transform: scaleY(0.1); }
-}
-.mascot-eye-wink {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mascot-wink 0.7s ease-out;
-}
-
-/* 天线小光点：呼吸缩放 */
-@keyframes mascot-antenna-pulse {
-  0%, 100% { opacity: 0.22; transform: scale(1); }
-  50%      { opacity: 0.35; transform: scale(1.15); }
-}
-.mascot-antenna-pulse {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mascot-antenna-pulse 2.4s ease-in-out infinite;
-}
-
-/* 手臂：听讲时小幅挥/晃 */
-@keyframes mascot-arm-wave {
-  0%, 100% { transform: rotate(-3deg); }
-  50%      { transform: rotate(6deg); }
-}
-.mascot-arm-wave {
-  animation: mascot-arm-wave 1.6s ease-in-out infinite;
-}
-
-/* 小脚：待机时踮脚 */
-@keyframes mascot-foot-tap {
-  0%, 70%, 100% { transform: translateY(0); }
-  85%           { transform: translateY(-1px); }
-}
-.mascot-foot-tap {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: mascot-foot-tap 2.6s ease-in-out infinite;
-}
-
-/* 金色书签丝带：轻轻飘动 */
-@keyframes mascot-ribbon-wave {
-  0%, 100% { transform: rotate(-2deg); }
-  50%      { transform: rotate(3deg); }
-}
-.mascot-ribbon-wave { animation: mascot-ribbon-wave 3.2s ease-in-out infinite; }
-
-/* 点击卖萌：Booky 被戳一下时整个形象左右晃 + 抖身体 */
-@keyframes mascot-poke {
-  0%   { transform: translateX(0) rotate(0); }
-  20%  { transform: translateX(-3px) rotate(-4deg); }
-  40%  { transform: translateX(3px) rotate(4deg); }
-  60%  { transform: translateX(-2px) rotate(-2deg); }
-  80%  { transform: translateX(2px) rotate(2deg); }
-  100% { transform: translateX(0) rotate(0); }
-}
 
 /* Booky 头像底座：聚焦时发光/微抬 */
 .booky-avatar-wrapper {

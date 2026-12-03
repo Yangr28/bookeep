@@ -5,25 +5,25 @@ interface AiMascotProps {
   level?: ModelLevel;
   size?: number;
   className?: string;
+  /** 是否播放持续呼吸动画 */
   animated?: boolean;
-  blink?: boolean;
-  gaze?: { x: number; y: number };
   mood?: 'auto' | 'happy' | 'sleepy' | 'thinking' | 'worried';
-  limbs?: boolean;
+  /** 输入框聚焦时变亮加速 */
   attentive?: boolean;
+  /** 被戳一下的脉冲（一次性） */
   hop?: boolean;
+  /** 保存成功的庆祝脉冲（一次性） */
   celebrate?: boolean;
 }
 
 /**
  * Booky · 极简流光能量团（Siri 风格）
- * - 一个 div，一条 keyframes
- * - 动画 = 呼吸脉冲 + 背景缓慢流动
- * - 去掉所有漂移/多层/边框/星点
+ * - 一个 div，双层 radial-gradient 反方向漂移
+ * - 持续呼吸 5.2s + 外层光晕 6.8s（不同步才有错位感）
+ * - 一次性 hop/celebrate 动画 class 移除瞬间丝滑接棒持续呼吸
  */
 export const AiMascot = ({
   mood = 'auto',
-  level = 'learner',
   size = 48,
   className = '',
   animated = true,
@@ -35,7 +35,6 @@ export const AiMascot = ({
     if (celebrate || mood === 'happy') return 'masoct-tint-happy';
     if (mood === 'worried') return 'masoct-tint-worried';
     if (mood === 'thinking') return 'masoct-tint-thinking';
-    if (mood === 'sleepy') return 'masoct-tint-sleepy';
     return 'masoct-tint-neutral';
   }, [mood, celebrate]);
 

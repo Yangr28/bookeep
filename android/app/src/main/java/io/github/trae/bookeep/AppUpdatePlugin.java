@@ -371,6 +371,42 @@ public class AppUpdatePlugin extends Plugin {
     }
 
     /**
+     * 应用启动时查询是否有未完成的下载残档（.part 文件）。
+     * 跨 App 崩溃/被杀恢复下载进度：JS 拿到返回值后自动 setFlow(downloading) 续传。
+     * 文件名约定：dist_v<version>.zip.part → hot；bookeep_v<version>.apk.part → apk。
+     */
+    @PluginMethod
+    public void queryPendingDownload(PluginCall call) {
+        File dir = downloadsDir();
+        File[] files = dir.listFiles((d, name) -> name.endsWith(".part"));
+        if (files == null || files.length == 0) {
+            call.resolve(new JSObject().put("found", false));
+            return;
+        }
+        File part = files[0];
+        String name = part.getName();
+        String version = null;
+        String kind = null;
+        if (name.startsWith("dist_v") && name.endsWith(".zip.part")) {
+            version = name.substring("dist_v".length(), name.length() - ".zip.part".length());
+            kind = "hot";
+        } else if (name.startsWith("bookeep_v") && name.endsWith(".apk.part")) {
+            version = name.substring("bookeep_v".length(), name.length() - ".apk.part".length());
+            kind = "apk";
+        } else {
+            call.resolve(new JSObject().put("found", false));
+            return;
+        }
+        JSObject ret = new JSObject();
+        ret.put("found", true);
+        ret.put("kind", kind);
+        ret.put("version", version);
+        ret.put("loaded", part.length());
+        ret.put("total", -1L); // total 未知，原生层不做网络探测（启动阶段别阻塞）
+        call.resolve(ret);
+    }
+
+    /**
      * 从 APK 内置 assets(public/ocr/) 复制 OCR 识别资源到 filesDir/ocr_cache/。
      * Java 可直接访问 AssetManager，不受 WebView setServerBasePath 切换影响，
      * 因此热更新包无需携带 OCR 资源（热更新包体积从 ~27MB 降到 ~2MB）。

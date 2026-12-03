@@ -33,6 +33,12 @@ export interface AppUpdatePlugin {
   /** 调起系统安装器安装 APK（未授权时先引导授权） */
   installApk(options?: { path?: string }): Promise<{ resultCode: number }>;
   /**
+   * 查询是否有未完成的下载残档（App 被杀/崩溃后用于恢复续传）。
+   * found=true 时返回 kind + version + loaded（字节数）。
+   * 无残档或旧基座无此方法 → { found: false }。
+   */
+  queryPendingDownload(): Promise<{ found: boolean; kind?: 'hot' | 'apk'; version?: string; loaded?: number; total?: number }>;
+  /**
    * 从 APK 内置 assets(public/ocr/) 复制 OCR 识别资源到 filesDir/ocr_cache/。
    * Java 直接访问 AssetManager，不受热更新 setServerBasePath 切换影响。
    * 返回 ready=false 表示当前基座 APK 不含 OCR 资源（旧基座），调用方降级 CDN 下载。
@@ -64,6 +70,7 @@ const AppUpdate = registerPlugin<AppUpdatePlugin>('AppUpdate', {
       throw new Error('Web 环境不支持 APK 下载');
     },
     installApk: async () => ({ resultCode: 0 }),
+    queryPendingDownload: async () => ({ found: false }),
     prepareOcrAssets: async () => ({ ready: false }),
     downloadOcrResources: async () => {
       throw new Error('Web 环境不支持 OCR 资源下载');

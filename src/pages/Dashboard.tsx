@@ -412,23 +412,25 @@ const DashboardComponent = ({
   // 输入框聚焦：Booky 从放松变"认真听讲"
   const [inputFocused, setInputFocused] = useState(false);
 
-  // 点击 Booky 卖萌：随机蹦一下 + 随机卖萌话
+  // 点击 Booky 卖萌：随机脉冲 + 随机卖萌话
   const [bookyPoke, setBookyPoke] = useState(false);
   const [pokeLine, setPokeLine] = useState(0);
-  const pokeTimerRef = useRef<number | null>(null);
+  const pokeTimerRef = useRef<{ outer: number | null; inner: number | null }>({ outer: null, inner: null });
   const handlePokeBooky = useCallback(() => {
     setPokeLine(Math.floor(Math.random() * 4));
     // 先 false 再 true — 确保连续点击也能重放 CSS 动画
     setBookyPoke(false);
-    if (pokeTimerRef.current) window.clearTimeout(pokeTimerRef.current);
+    if (pokeTimerRef.current.outer) window.clearTimeout(pokeTimerRef.current.outer);
+    if (pokeTimerRef.current.inner) window.clearTimeout(pokeTimerRef.current.inner);
     // hop CSS 动画 0.55s — 精确同步，结束立即移除 class 让 masoct-pulse 持续呼吸接棒
-    pokeTimerRef.current = window.setTimeout(() => {
+    pokeTimerRef.current.outer = window.setTimeout(() => {
       setBookyPoke(true);
-      pokeTimerRef.current = window.setTimeout(() => setBookyPoke(false), 560);
+      pokeTimerRef.current.inner = window.setTimeout(() => setBookyPoke(false), 560);
     }, 10);
   }, []);
   useEffect(() => () => {
-    if (pokeTimerRef.current) window.clearTimeout(pokeTimerRef.current);
+    if (pokeTimerRef.current.outer) window.clearTimeout(pokeTimerRef.current.outer);
+    if (pokeTimerRef.current.inner) window.clearTimeout(pokeTimerRef.current.inner);
   }, []);
 
   // 历史备注前缀补全候选（250ms 防抖，最多 5 条；无候选不显示）
@@ -616,7 +618,7 @@ const DashboardComponent = ({
     setCheerLine(Math.floor(Math.random() * 3));
     setBookyCheer(true);
     if (cheerTimerRef.current) window.clearTimeout(cheerTimerRef.current);
-    cheerTimerRef.current = window.setTimeout(() => setBookyCheer(false), 1600);
+    cheerTimerRef.current = window.setTimeout(() => setBookyCheer(false), 950);
     setConfirmData(null);
     setSmartInput('');
     setPreview(null);
