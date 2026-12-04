@@ -108,6 +108,32 @@ async function fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = 800
   }
 }
 
+/** 并行竞速：返回第一个成功的任务结果（不依赖 Promise.any，兼容当前 TS lib 目标） */
+function firstSuccessful<T>(tasks: Promise<T>[]): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (tasks.length === 0) {
+      reject(new Error('no candidates'));
+      return;
+    }
+    let pending = tasks.length;
+    let settled = false;
+    for (const task of tasks) {
+      task.then(
+        (value) => {
+          if (!settled) {
+            settled = true;
+            resolve(value);
+          }
+        },
+        () => {
+          pending -= 1;
+          if (pending === 0 && !settled) reject(new Error('all candidates failed'));
+        },
+      );
+    }
+  });
+}
+
 /** 解析一个 Release 的整包 / 热更包 / 元数据资产 */
 function parseReleaseAssets(release: GithubRelease): {
   apk?: GithubAsset;
@@ -171,19 +197,19 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   const latestAssets = parseReleaseAssets(latest);
   const remoteVersion = latest.tag_name.replace(/^v/, '').trim();
 
-  // 拉取最新版的 update.json 元数据（走镜像候选 + 超时；全部失败按默认规则处理）
+  // 拉取最新版的 update.json 元数据（镜像候选并行竞速 + 超时；全部失败按默认规则处理）
   let meta: UpdateMeta = {};
   if (latestAssets.meta) {
-    for (const url of getDownloadCandidates(latestAssets.meta.browser_download_url)) {
-      try {
-        const metaResp = await fetchWithTimeout(url);
-        if (metaResp.ok) {
-          meta = await metaResp.json();
-          break;
-        }
-      } catch {
-        // 换下一个候选地址
-      }
+    try {
+      meta = await firstSuccessful(
+        getDownloadCandidates(latestAssets.meta.browser_download_url).map(async (url) => {
+          const metaResp = await fetchWithTimeout(url, undefined, 5000);
+          if (!metaResp.ok) throw new Error(`meta ${metaResp.status}`);
+          return (await metaResp.json()) as UpdateMeta;
+        }),
+      );
+    } catch {
+      // 全部候选失败 — 使用默认元数据
     }
   }
 
@@ -238,9 +264,66 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   return result;
 }
 
+/**
+ * 上次检查结果的本地缓存：App 启动时无需等网络，先秒弹更新窗口，再后台刷新。
+ * 只缓存"有更新"的结果；已是最新时清空。
+ */
+const CACHE_KEY = 'bookeep_update_cached';
+
+export function saveCachedUpdate(result: UpdateCheckResult): void {
+  try {
+    if (result.type === 'none') {
+      localStorage.removeItem(CACHE_KEY);
+      return;
+    }
+    localStorage.setItem(CACHE_KEY, JSON.stringify(result));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadCachedUpdate(): UpdateCheckResult | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UpdateCheckResult;
+    if (!parsed || (parsed.type !== 'hot' && parsed.type !== 'apk') || !parsed.version) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearCachedUpdate(): void {
+  try {
+    localStorage.removeItem(CACHE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/** 判断缓存的更新在当前离线版本下是否仍然适用（避免升级后弹旧版本） */
+export function isCachedUpdateApplicable(
+  cached: UpdateCheckResult,
+  local: VersionInfo,
+): boolean {
+  if (cached.type === 'apk') {
+    return compareVersions(cached.version, local.nativeVersion) > 0;
+  }
+  if (cached.type !== 'hot') return false;
+  const currentWeb = local.webVersion || local.hotVersion || local.nativeVersion;
+  if (compareVersions(cached.version, currentWeb) <= 0) return false;
+  if (
+    cached.minNativeVersion &&
+    compareVersions(local.nativeVersion, cached.minNativeVersion) < 0
+  ) {
+    return false;
+  }
+  return true;
+}
+
 /** 本地"跳过此版本"标记（手动检查时忽略跳过标记） */
-const SKIP_KEY = 'bookeep_update_skipped';
-export function getSkippedVersion(): string {
+const SKIP_KEY = 'bookeep_update_skipped';export function getSkippedVersion(): string {
   try {
     return localStorage.getItem(SKIP_KEY) || '';
   } catch {

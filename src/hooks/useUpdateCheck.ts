@@ -8,6 +8,11 @@ import {
   markAutoChecked,
   resolveRollbackTarget,
   getDownloadCandidates,
+  getLocalVersions,
+  saveCachedUpdate,
+  loadCachedUpdate,
+  clearCachedUpdate,
+  isCachedUpdateApplicable,
   type UpdateCheckResult,
 } from '../utils/update';
 
@@ -33,6 +38,11 @@ export function useUpdateCheck() {
   const [available, setAvailable] = useState<UpdateCheckResult | null>(null);
   const [flow, setFlow] = useState<UpdateFlowState>(idleFlow);
   const checkingRef = useRef(false);
+  // 下载/安装中不允许被后台检查结果覆盖 UI
+  const flowPhaseRef = useRef<UpdatePhase>('idle');
+  useEffect(() => {
+    flowPhaseRef.current = flow.phase;
+  }, [flow.phase]);
 
   /**
    * 检查更新
@@ -48,14 +58,28 @@ export function useUpdateCheck() {
         if (!manual) markAutoChecked();
 
         if (result.type === 'none') {
+          clearCachedUpdate();
+          // 缓存弹窗若还开着（版本已被删除/本地已升级），且不在下载中，则关闭
+          if (flowPhaseRef.current === 'idle') {
+            setAvailable(null);
+          }
           return 'latest';
         }
         // 自动检查：用户跳过的版本且非强制更新，不弹窗
         if (!manual && !result.mandatory && result.version === getSkippedVersion()) {
           return 'unavailable';
         }
+        // 缓存结果，下次启动无需等网络即可秒弹
+        saveCachedUpdate(result);
+        // 正在下载/安装时不要打断当前流程
+        if (flowPhaseRef.current === 'downloading' || flowPhaseRef.current === 'installing') {
+          return 'available';
+        }
         setFlow(idleFlow);
-        setAvailable(result);
+        // 版本相同则不重置已有弹窗（避免后台刷新打断用户操作）
+        setAvailable((prev) =>
+          prev && prev.type === result.type && prev.version === result.version ? prev : result,
+        );
         return 'available';
       } finally {
         checkingRef.current = false;
@@ -122,6 +146,30 @@ export function useUpdateCheck() {
     AppUpdate.markReady().catch(() => {
       // Web 环境或插件不可用时忽略
     });
+  }, []);
+
+  /**
+   * 启动秒弹：读取上次检查结果的缓存，版本仍适用就立即展示更新弹窗，
+   * 不等 GitHub API（国内经常 1-3 秒）。随后的启动检查会刷新/关闭它。
+   */
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const cached = loadCachedUpdate();
+      if (!cached || cancelled) return;
+      const local = await getLocalVersions();
+      if (cancelled) return;
+      if (!isCachedUpdateApplicable(cached, local)) {
+        clearCachedUpdate();
+        return;
+      }
+      if (!cached.mandatory && cached.version === getSkippedVersion()) return;
+      setFlow(idleFlow);
+      setAvailable((prev) => prev ?? cached);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   /**

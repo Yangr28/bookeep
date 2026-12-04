@@ -543,8 +543,8 @@ export default function App() {
     }
   }, [generateRecurringTransactions, addTransaction, showToast, t]);
 
-  // 启动解锁后延迟自动检查更新（api.github.com 国内不稳定，失败自动重试 2 次）
-  // 每次启动都检查，跳过用户已"忽略此版本"的版本
+  // 启动解锁后立即自动检查更新（api.github.com 国内不稳定，失败自动重试 2 次）
+  // 有缓存更新时弹窗已在 useUpdateCheck 内秒开，这里只做后台刷新
   useEffect(() => {
     if (!appUnlocked) return;
     let retries = 0;
@@ -557,9 +557,8 @@ export default function App() {
         }
       });
     };
-    const timer = setTimeout(attemptCheck, 300);
+    attemptCheck();
     return () => {
-      clearTimeout(timer);
       if (retryTimer) clearTimeout(retryTimer);
     };
   }, [appUnlocked, checkUpdate]);
