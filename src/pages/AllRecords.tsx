@@ -735,7 +735,7 @@ export const AllRecords = ({ isTab = false, onBack, onEditTransaction, onDeleteT
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1">
-                          <span className="text-sm font-medium truncate" style={{ color: 'var(--ink)' }}>
+                          <span className="text-sm font-medium truncate min-w-0" style={{ color: 'var(--ink)' }}>
                             {record.relatedAccountName || t('allRecords.transfer')}
                           </span>
                         </div>

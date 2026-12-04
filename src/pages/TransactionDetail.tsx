@@ -306,7 +306,7 @@ export const TransactionDetail = ({ onBack, filterType, categoryId, insightTrans
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: category?.color || 'var(--ink-2)' }} />
-                            <span className="text-xs font-medium truncate" style={{ color: 'var(--ink)' }}>
+                            <span className="text-xs font-medium truncate min-w-0" style={{ color: 'var(--ink)' }}>
                               {category?.name || t('common.unclassified')}
                             </span>
                           </div>

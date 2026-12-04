@@ -304,7 +304,7 @@ export const Stats = ({ onBack }: StatsProps) => {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
-                          <span className="font-medium truncate" style={{ color: 'var(--ink)' }}>{getAchievementName(achievement)}</span>
+                          <span className="font-medium truncate min-w-0" style={{ color: 'var(--ink)' }}>{getAchievementName(achievement)}</span>
                           <span className="text-sm amount-num flex-shrink-0 ml-2 whitespace-nowrap" style={{ color: 'var(--ink-2)' }}>{progress.toFixed(0)}%</span>
                         </div>
                         <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: 'var(--paper-deep)' }}>

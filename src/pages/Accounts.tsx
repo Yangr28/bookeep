@@ -520,7 +520,7 @@ export const Accounts = ({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <h3 className="font-medium text-sm leading-tight truncate" style={{ color: 'var(--ink)' }}>{account.name}</h3>
+                        <h3 className="font-medium text-sm leading-tight truncate min-w-0" style={{ color: 'var(--ink)' }}>{account.name}</h3>
                         {account.balance <= 0 && (
                           <span className="p-0.5 rounded-full flex items-center flex-shrink-0" style={{ background: 'var(--expense-soft)', color: 'var(--expense)' }}>
                             <AlertCircle size={10} />

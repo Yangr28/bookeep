@@ -887,11 +887,11 @@ const DashboardComponent = ({
           <div className="flex-1 min-w-0 flex flex-col gap-2 pt-6">
 
             {/* 固定高度容器 — 秘书条和状态语切换不跳动输入框 */}
-            <div className="min-h-[36px] flex items-stretch">
+            <div className="h-[40px] flex items-stretch min-w-0">
               {/* 秘书分析条（空闲时显示，交互时让位给状态语） */}
               {!isInteracting && (
                 <div
-                  className="booky-secretary-line flex items-center gap-1.5 px-2.5 py-1 rounded-button animate-fade-in flex-1"
+                  className="booky-secretary-line flex items-center gap-1.5 px-2.5 py-1 rounded-button animate-fade-in flex-1 min-w-0"
                   style={{
                     background: secretarySeverity === 'danger'
                       ? 'var(--expense-soft)'
@@ -921,7 +921,7 @@ const DashboardComponent = ({
                           : 'var(--primary)',
                     }}
                   />
-                  <p className="text-xs leading-snug truncate" style={{ color: 'var(--ink)' }}>
+                  <p className="text-xs leading-tight line-clamp-2 break-words min-w-0 flex-1" style={{ color: 'var(--ink)' }}>
                     {secretaryLine}
                   </p>
                 </div>
@@ -929,7 +929,7 @@ const DashboardComponent = ({
 
               {/* 交互状态语（输入/保存/卖萌时） */}
               {isInteracting && (
-                <p className="booky-idle-line text-xs leading-snug self-center flex-1" style={{ color: 'var(--ink-2)' }}>
+                <p className="booky-idle-line text-xs leading-snug self-center flex-1 min-w-0 line-clamp-2" style={{ color: 'var(--ink-2)' }}>
                   {bookyCheer
                     ? t(`dashboard.booky.cheer${cheerLine + 1}`)
                     : bookyPoke
@@ -998,7 +998,7 @@ const DashboardComponent = ({
                       style={{ color: 'var(--ink)' }}
                     >
                       <History size={14} className="flex-shrink-0" style={{ color: 'var(--ink-2)' }} />
-                      <span className="truncate">{s}</span>
+                      <span className="truncate min-w-0 flex-1">{s}</span>
                     </button>
                   ))}
                 </div>

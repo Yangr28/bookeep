@@ -331,7 +331,7 @@ const StatisticsComponent = ({ selectedDate, onShowCalendar, onGoToYearReview }:
                       <div key={item.category.id} className="flex items-center gap-2">
                         <span className="text-xs font-bold w-4" style={{ color: 'var(--ink-2)' }}>{idx + 1}</span>
                         <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: item.category.color }} />
-                        <span className="text-sm flex-1 truncate" style={{ color: 'var(--ink)' }}>{item.category.name}</span>
+                        <span className="text-sm flex-1 truncate min-w-0" style={{ color: 'var(--ink)' }}>{item.category.name}</span>
                         <span className="text-sm font-semibold amount-num" style={{ color: 'var(--ink)' }}>
                           {formatCurrencyShort(item.total)}
                         </span>

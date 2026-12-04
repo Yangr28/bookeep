@@ -147,7 +147,7 @@ export const Budgets = ({ onBack, onToast }: BudgetsProps) => {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium truncate" style={{ color: 'var(--ink)' }}>{category.name}</span>
+                      <span className="font-medium truncate min-w-0" style={{ color: 'var(--ink)' }}>{category.name}</span>
                       {isOverBudget && (
                         <span className="text-xs flex items-center gap-1" style={{ color: 'var(--expense)' }}>
                           <AlertCircle size={12} />
