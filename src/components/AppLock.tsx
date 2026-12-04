@@ -81,6 +81,15 @@ function PatternPad({
   const selectingRef = useRef(false);
   const sequenceRef = useRef<number[]>([]);
   const boxRef = useRef<HTMLDivElement>(null);
+  // 手势结束后的清空计时器：快速连续绘制时清理上一个，避免清掉新一笔
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    },
+    [],
+  );
 
   const locate = (clientX: number, clientY: number): number | null => {
     const rect = boxRef.current?.getBoundingClientRect();
@@ -104,6 +113,10 @@ function PatternPad({
   const start = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     selectingRef.current = true;
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+    }
     sequenceRef.current = [];
     setSelected([]);
     const index = locate(e.clientX, e.clientY);
@@ -129,9 +142,11 @@ function PatternPad({
     selectingRef.current = false;
     setCursor(null);
     const sequence = sequenceRef.current;
-    setTimeout(() => {
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    resetTimerRef.current = setTimeout(() => {
       sequenceRef.current = [];
       setSelected([]);
+      resetTimerRef.current = null;
     }, 260);
     if (sequence.length < 4) {
       onIncomplete();

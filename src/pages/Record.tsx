@@ -56,6 +56,14 @@ const RecordComponent = ({ editTransaction, onBack, onCopyTransaction, selectedD
   const [smartInput, setSmartInput] = useState('');
   // 智能解析结果提示（含置信度），2.6 秒后自动消失
   const [smartResult, setSmartResult] = useState<{ confidence: number } | null>(null);
+  // 连续智能输入时清理上一个消失计时器，避免旧计时器提前关掉新提示
+  const smartResultTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (smartResultTimerRef.current) clearTimeout(smartResultTimerRef.current);
+    },
+    [],
+  );
   // 分类搜索（分类较多时快速过滤）
   const [categoryQuery, setCategoryQuery] = useState('');
   // 标签输入与聚焦态（聚焦时展示常用标签）
@@ -323,7 +331,11 @@ const RecordComponent = ({ editTransaction, onBack, onCopyTransaction, selectedD
     }
 
     setSmartResult({ confidence: result.confidence });
-    setTimeout(() => setSmartResult(null), 2600);
+    if (smartResultTimerRef.current) clearTimeout(smartResultTimerRef.current);
+    smartResultTimerRef.current = setTimeout(() => {
+      setSmartResult(null);
+      smartResultTimerRef.current = null;
+    }, 2600);
     setSmartInput('');
   }, [smartInput, accounts, categories, transactions, onTypeChange, onAmountChange, onCategoryChange, onAccountChange, onNoteChange, onQuickDate]);
 

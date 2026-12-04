@@ -38,6 +38,8 @@ export function useUpdateCheck() {
   const [available, setAvailable] = useState<UpdateCheckResult | null>(null);
   const [flow, setFlow] = useState<UpdateFlowState>(idleFlow);
   const checkingRef = useRef(false);
+  // 手动检查去重：连点"检查更新"只发一次请求
+  const manualCheckingRef = useRef(false);
   // 下载/安装中不允许被后台检查结果覆盖 UI
   const flowPhaseRef = useRef<UpdatePhase>('idle');
   useEffect(() => {
@@ -50,8 +52,11 @@ export function useUpdateCheck() {
    */
   const check = useCallback(
     async (manual = false): Promise<'latest' | 'available' | 'unavailable' | void> => {
-      if (checkingRef.current) return;
+      // 自动检查防重入；手动检查允许打断自动检查，但不能连点重复请求
+      if (manual && manualCheckingRef.current) return;
+      if (!manual && checkingRef.current) return;
       checkingRef.current = true;
+      if (manual) manualCheckingRef.current = true;
       try {
         // 自动检查：每次启动都检查（不再受节流限制），但跳过用户已跳过的版本
         const result = await checkForUpdate();
@@ -83,6 +88,7 @@ export function useUpdateCheck() {
         return 'available';
       } finally {
         checkingRef.current = false;
+        if (manual) manualCheckingRef.current = false;
       }
     },
     [],
@@ -164,6 +170,11 @@ export function useUpdateCheck() {
         return;
       }
       if (!cached.mandatory && cached.version === getSkippedVersion()) return;
+      // 已有下载/安装流程在进行时不要覆盖进度
+      if (flowPhaseRef.current !== 'idle') {
+        setAvailable((prev) => prev ?? cached);
+        return;
+      }
       setFlow(idleFlow);
       setAvailable((prev) => prev ?? cached);
     })();
